@@ -677,8 +677,9 @@ def set_timing(b, index, length, times):
 
 def set_keys(b, index, length, keys):
     """Animation <index>: new length and a new root picture track. keys = [(time, k)], k = which
-    of the animation's own picture keys (0-based, sentinels not counted) to show from that time;
-    so only pictures the animation already has are used, as often as wanted. The new track (and
+    of the animation's own picture keys (0-based, sentinels not counted) to show from that time,
+    or "m<mesh>" for any picture of the file (another animation's: an animation can show more
+    pictures than it was made with). The new track (and
     the node's other tracks, copied) goes at the end of the key data (insert_tracks) and the
     node points there. -> new bytes."""
     hs, n = _u(b, 0), _u(b, 0x20)
@@ -705,13 +706,20 @@ def set_keys(b, index, length, keys):
                 struct.pack_into("<f", k, 0, t)
                 struct.pack_into("<I", k, 8, m)
                 return bytes(k)
-            new = [key(first, struct.unpack_from("<f", first)[0], meshes[keys[0][1]])]
-            for t, k in keys:
+            def pic(k):
+                if isinstance(k, str):  # "m<mesh>": any picture of the file
+                    m = int(k[1:])
+                    if m < 0:
+                        raise ValueError("no picture %s in this file" % k)
+                    return m
                 if not 0 <= k < len(meshes):
                     raise ValueError("animation %d has %d pictures, no picture %d" % (index, len(meshes), k))
-                new.append(key(inner[0], t, meshes[k]))
-            new.append(key(inner[0], length, meshes[keys[-1][1]]))
-            new.append(key(last, struct.unpack_from("<f", last)[0], meshes[keys[-1][1]]))
+                return meshes[k]
+            new = [key(first, struct.unpack_from("<f", first)[0], pic(keys[0][1]))]
+            for t, k in keys:
+                new.append(key(inner[0], t, pic(k)))
+            new.append(key(inner[0], length, pic(keys[-1][1])))
+            new.append(key(last, struct.unpack_from("<f", last)[0], pic(keys[-1][1])))
             hdr = bytearray(b[to:to + 0x14])
             struct.pack_into("<I", hdr, 4, len(new))
             tracks.append(bytes(hdr) + b"".join(new))

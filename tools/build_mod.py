@@ -745,11 +745,13 @@ def apply_timing(b, path, where):
                 if "loop" in rest:
                     i = rest.index("loop")
                     rest, loop = rest[:i], rest[i + 1:]
+                def keyof(k):  # an own picture key, or m<mesh> (any picture of the file)
+                    return k.lower() if k[:1] in "mM" else int(k)
                 for x in rest:
                     t, k = x.split(":")
-                    keys.append((float(t), int(k)))
+                    keys.append((float(t), keyof(k)))
                 if loop:
-                    t, every, cyc = float(loop[0]), float(loop[1]), [int(x) for x in loop[2:]]
+                    t, every, cyc = float(loop[0]), float(loop[1]), [keyof(x) for x in loop[2:]]
                     j = 0
                     while t < length:
                         keys.append((t, cyc[j % len(cyc)]))

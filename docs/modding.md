@@ -185,7 +185,9 @@ with `#` are comments.
   - `a<n> <length> <t0> <t1> ...` sets when each of the animation's pictures starts.
   - `a<n> <length> <time>:<picture> ... [loop <from> <every> <picture> ...]` gives it a new picture
     track that shows its own pictures (0-based) in any order, as often as wanted; `loop` repeats
-    some of them every few frames up to the end.
+    some of them every few frames up to the end. A picture can also be `m<mesh>`, any picture of
+    the file by its mesh number (the `mNNN` in exported frame names), e.g. another unused
+    animation's: an animation can then show more pictures than it was made with.
   - `a<n> nodes <count>` keeps only its first nodes (e.g. drops the tether attach point the
     Empress's wire animations carry).
   - `0x<hash>` (an animation's name hash) can stand in for `a<n>` in every line.
