@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1 (2026-11-29): modding tools fix
+
+- **Fix: the modding tools work without an unpacked game.exe.** List all items, Build mod and the
+  other tools stopped with "game_unpacked.exe is missing" on every PC but the developer's. They now
+  read the game's own `game.exe`: Steam's wrapper only scrambles its code, and the tables the tools
+  read (items, drops, effect names) are the same in it.
+- Only the modding tools changed; the player kit, the mod loader and the mods stay 0.10.
+
 ## 0.10 (2026-11-25): custom weapons
 
 Everything a custom weapon needs, worked out and checked in the game. A step-by-step guide:

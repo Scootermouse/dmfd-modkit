@@ -1,9 +1,10 @@
 """List the built-in item table as a spreadsheet (tab-separated, opens in Excel).
 
-Reads the item table from an unpacked game exe (the Steam exe is wrapped, so
-use the unpacked copy) and the English names from DataHash/sys_item.tb2.
+Reads the item table from the game's game.exe and the English names from
+DataHash/sys_item.tb2. Steam's wrapper only scrambles the exe's code; the tables
+read here are in its data sections, the same as in an unpacked copy.
 
-usage: python -I tools/items.py [items.tsv] [path\\to\\game_unpacked.exe]
+usage: python -I tools/items.py [items.tsv] [path\\to\\game.exe]
 
 Columns match the field names DataMod/items.txt accepts (price, stars,
 power, shop, unlock); the raw record follows as hex for fields not decoded yet.
@@ -17,7 +18,18 @@ import dmfd_data  # noqa: E402
 import tb2  # noqa: E402
 
 GAME = os.path.dirname(dmfd_data.DEFAULT_DH)
-EXE = os.path.join(GAME, "game_unpacked.exe")
+
+
+def game_exe(game=GAME):
+    """The exe whose data sections the tools read: an unpacked copy if there is one
+    (developers), else the game's own game.exe (its data isn't scrambled)."""
+    for name in ("game_unpacked.exe", "game.exe"):
+        if os.path.exists(os.path.join(game, name)):
+            return os.path.join(game, name)
+    return os.path.join(game, "game.exe")
+
+
+EXE = game_exe()
 ITEM_DB = 0x124AE10
 # Equipment stats (signed 16-bit), in the order the game's stat panel shows them.
 STATS = [("str", 0x66), ("agi", 0x68), ("int", 0x6A), ("vit", 0x6C), ("luc", 0x6E), ("pie", 0x70),
