@@ -1,8 +1,25 @@
 # Changelog
 
-## Not released yet
+## 0.11 (not released yet): modder fixes and Effect Tweaks 0.4
 
-- The modding tools fix from 0.10.1 (below).
+For modders; players get no gameplay changes, and 0.11 players can play online with 0.10 players
+(unless Effect Tweaks is switched on: see below).
+
+- **The modding tools fix from 0.10.1** (below) is in this release's tools, and the Mod Manager's
+  "Get the modding tools" now fetches them.
+- **American spelling, as the game uses:** color, gray, center, armor and so on, in the docs, tools
+  and Mod Manager. The `items.csv` column is now `color`; `colour` still works, and so do mods
+  built with older tools.
+- **Effect Tweaks 0.4:**
+  - **Breath shots** (0.3): `shot` lines in `effects.txt` move where the Empress's breath shots
+    start, per pose and class, for a taller or shorter body.
+  - **A mod can bring its own `effects.txt`:** put one in your `mod\` folder and Build mod ships it
+    in your mod; Effect Tweaks reads every switched-on mod's, in load order, then its own.
+  - Effect Tweaks is now marked "same online": it changes where effects and shots are, so everyone
+    in a room needs the same Effect Tweaks and `effects.txt`.
+- **`_timing.txt` can show any picture of the file** (`m<mesh>`), e.g. an unused animation's, so an
+  animation can show more pictures than it was made with.
+- Docs: the Bandit is "he" (three lines called him "her").
 
 ## 0.10.1 (2026-11-29): modding tools fix
 
@@ -12,10 +29,6 @@
   read (items, drops, effect names) are the same in it.
 - Only the modding tools changed (`DMFD-ModdingTools-0.10.1.zip`, on the 0.10 release); the player
   kit, the mod loader and the mods stay 0.10. Built from 0.10 plus this fix (branch `tools-0.10.1`).
-- **American spelling, as the game uses:** color, gray, center, armor and so on, in the docs, tools
-  and Mod Manager. The `items.csv` column is now `color`; `colour` still works, and so do mods
-  built with older tools.
-- Docs: the Bandit is "he" (one line called him "her").
 
 ## 0.10 (2026-11-25): custom weapons
 
