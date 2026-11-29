@@ -37,7 +37,8 @@ def names():
     if _names is None:
         import os
         import dmfd_data
-        exe = os.path.join(os.path.dirname(dmfd_data.DEFAULT_DH), "game_unpacked.exe")
+        import items
+        exe = items.EXE  # game.exe (or an unpacked copy): the strings are in its data sections
         _names = {}
         try:
             data = open(exe, "rb").read()

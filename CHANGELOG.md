@@ -2,6 +2,10 @@
 
 ## Not released yet
 
+- **Fix: the modding tools work without an unpacked game.exe.** List all items, Build mod and the
+  other tools stopped with "game_unpacked.exe is missing" on every PC but the developer's. They now
+  read the game's own `game.exe`: Steam's wrapper only scrambles its code, and the tables the tools
+  read (items, drops, effect names) are the same in it.
 - **American spelling, as the game uses:** color, gray, center, armor and so on, in the docs, tools
   and Mod Manager. The `items.csv` column is now `color`; `colour` still works, and so do mods
   built with older tools.
