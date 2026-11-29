@@ -17,6 +17,9 @@ For modders; players get no gameplay changes, and 0.11 players can play online w
     in your mod; Effect Tweaks reads every switched-on mod's, in load order, then its own.
   - Effect Tweaks is now marked "same online": it changes where effects and shots are, so everyone
     in a room needs the same Effect Tweaks and `effects.txt`.
+- **Weapon elements:** `items.csv` has an `element` column (`none`, `wind`, `fire`, `poison`,
+  `thunder`, `ice`) for physical weapons, and `all_items.csv` lists each weapon's. Mods that use it
+  also work with the 0.10 loader.
 - **`_timing.txt` can show any picture of the file** (`m<mesh>`), e.g. an unused animation's, so an
   animation can show more pictures than it was made with.
 - Docs: the Bandit is "he" (three lines called him "her").

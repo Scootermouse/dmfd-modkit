@@ -36,6 +36,11 @@ STATS = [("str", 0x66), ("agi", 0x68), ("int", 0x6A), ("vit", 0x6C), ("luc", 0x6
          ("atk", 0x4C), ("matk", 0x50), ("def", 0x4E), ("mdef", 0x52), ("acc", 0x54), ("macc", 0x56),
          ("crt", 0x58)]
 CLASSES = ["empress", "warrior", "shinobi", "witch", "oracle", "bandit"]  # equip mask bits 0-5
+# Weapon element (record byte 0x72): the game's English names, as in sys_common ELEMENT_0..4
+# (values 1-5; internally Wood, Fire, Earth, Metal, Water). The same numbers as the value of a
+# book's MAGIC_UP_ELEMENT effect.
+ELEMENTS = ["none", "wind", "fire", "poison", "thunder", "ice"]
+ELEMENT_OFS = 0x72
 CATEGORY = {0: "dagger", 1: "sword", 2: "axe", 3: "greatsword", 4: "kunai", 5: "shuriken",
             6: "book", 7: "crystal", 8: "accessory", 9: "consumable/material", 10: "other"}
 
@@ -79,6 +84,7 @@ def load_items(exe_path=EXE):
             "shop": "0x%02x" % r[0x7C],
             "unlock": struct.unpack_from("<h", r, 0x7E)[0],
             "equip": struct.unpack_from("<H", r, 0x48)[0],
+            "element": r[ELEMENT_OFS],
             # weapons: sprite file, palette file (strings) and color (palette number)
             "sprite": cstr(struct.unpack_from("<I", r, 0x18)[0]) if struct.unpack_from("<I", r, 0x18)[0] else "",
             "sprite_palette": cstr(struct.unpack_from("<I", r, 0x1C)[0]) if struct.unpack_from("<I", r, 0x1C)[0] else "",

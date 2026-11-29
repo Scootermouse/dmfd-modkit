@@ -143,6 +143,14 @@ def parse_number(where, field, value):
         return parse_effect(where, field, value)
     if field == "equip":
         return parse_equip(where, value)
+    if field == "element":
+        v = value.strip().lower()
+        if v in itemdb.ELEMENTS:
+            return itemdb.ELEMENTS.index(v)
+        if v.isdigit() and int(v) < len(itemdb.ELEMENTS):
+            return int(v)
+        problem(where, "element should be %s, not %r" % (", ".join(itemdb.ELEMENTS), value))
+        return None
     if field == "shop" and value.lower() in SHOP_WORDS:
         return SHOP_WORDS[value.lower()]
     try:
@@ -197,7 +205,7 @@ def build_items(tables, known):
             problem(where, "%s is not an item in the game (to add it, fill in copy_from)" % label)
             continue
         values = {}
-        for f in NUMBER_FIELDS + ["shop", "equip"] + list(EFFECT_COLUMNS):
+        for f in NUMBER_FIELDS + ["shop", "equip", "element"] + list(EFFECT_COLUMNS):
             if row.get(f):
                 v = parse_number(where, f, row[f])
                 if v is not None:
@@ -254,6 +262,8 @@ def build_items(tables, known):
             if f in EFFECT_COLUMNS:
                 ofs, size = EFFECT_COLUMNS[f]
                 fields.append("@%#x%s=%s" % (ofs, "" if size == 4 else ":2", hex(v) if size == 4 else v))
+            elif f == "element":  # a raw byte: every loader version can write it
+                fields.append("@%#x:1=%d" % (itemdb.ELEMENT_OFS, v))
             else:
                 fields.append("%s=%s" % (f, hex(v) if f == "shop" else v))
         if copy or fields:
@@ -358,13 +368,15 @@ def list_items():
             effs += [kind, e["value"], e["value2"], e["time"]]
             used.setdefault(e["hash"], []).append((it["label"], name, e))
         rows.append([it["label"], name, it["category"], it["price"],
-                     it["stars"], it["shop"], it["unlock"], equip_names(it["equip"])]
+                     it["stars"], it["shop"], it["unlock"], equip_names(it["equip"]),
+                     itemdb.ELEMENTS[it["element"]] if it["category"] in WEAPON_CATEGORIES[:6]  # books/crystals: an effect
+                     and it["element"] < len(itemdb.ELEMENTS) else ""]
                     + [it[s] for s in STAT_FIELDS] + effs + [it["icon"], it["order"]]
                     + ([it["sprite"][:-4] if it["sprite"].endswith(".osb") else it["sprite"],
                         it["sprite_palette"], it["color"]] if it["category"] in WEAPON_CATEGORIES
                        else ["", "", ""]))
     dst = os.path.join(MOD, "all_items.csv")
-    write_csv(dst, ["label", "name", "category", "price", "stars", "shop", "unlock", "equip"]
+    write_csv(dst, ["label", "name", "category", "price", "stars", "shop", "unlock", "equip", "element"]
               + STAT_FIELDS + eff_cols + ["icon", "order", "sprite", "sprite_palette", "color"], rows)
     print("Wrote %d items to %s" % (len(rows), dst))
 
