@@ -8,33 +8,35 @@ list before anything reaches the game, so a damaged or swapped file is refused.
 
 The format is described at the top of `manager/src/Browse.cs`. `tools/make_release.py` writes it.
 
-## Where this is going: a list fetched from GitHub
+## Where the Manager gets the list (since 0.11)
 
-The plan is a single, curated list kept in this repository:
+Every kit release attaches its `mods.json` to its GitHub release, next to the zips. GitHub serves
+the newest release's copy at a fixed address:
 
-- The Manager fetches the list from GitHub each time it opens the Browse page (a web address set
-  in Settings › Mod list), and keeps a copy so the page still works offline.
+`https://github.com/Scootermouse/dmfd-modkit/releases/latest/download/mods.json`
+
+- The Manager (0.11 and later) fetches the list from there each time it opens the Browse page or
+  Get the modding tools, and keeps a copy so the page still works offline.
+- With no connection and no saved copy, it uses the `mods.json` that came with the kit (next to
+  `DMFD Mod Manager.exe`).
+- So new tools and mod versions reach everyone with the next release, without reinstalling the kit.
+- A 0.10 or older Manager still reads only the list in its own kit. Set Settings › Mod list to the
+  address above to give it the newest list too.
+
+**Releasing:** `tools/make_release.py` writes `dist/mods.json` with links to that release's files
+(`.../releases/download/v<version>/...`), their sizes and SHA-256. Attach it to the release with
+the zips, under exactly that name, or the Manager falls back to an older list.
+
+## Where this is going: a curated list
+
+The plan is a single, curated list that changes between releases too:
+
 - Mods by anyone can be added to it. A submission is checked automatically (it builds, its
   checksums match, no game files are inside) and reviewed by a person; code mods always get a
   person's approval, because a code mod runs inside the game like any program.
-- New mods and updates then appear in everyone's Manager without a new kit release, and online
-  rooms can offer "Get these mods" for anything on the list.
+- Online rooms can then offer "Get these mods" for anything on the list.
 
-None of this is in place yet: there is no submission process and no list on GitHub for the
-Manager to fetch.
-
-## For now (0.9): a fixed list in the kit
-
-Until then, each kit release carries its own list:
-
-- The player zip has a `mods.json` next to `DMFD Mod Manager.exe`. When no other list is set in
-  Settings, the Manager reads that one.
-- Its download links point at the files attached to that release on this repository's
-  Releases page (`https://github.com/Scootermouse/dmfd-modkit/releases/download/v0.9/...`): the
-  four mods and the modding tools, each with its checksum.
-- So Browse shows exactly the mods of that release, and Get the modding tools downloads the tools
-  zip of that release. Newer mods or versions only show up with a newer kit (or when you point
-  Settings › Mod list at a newer `mods.json`).
+None of this is in place yet: there is no submission process.
 
 To test another list, set it in Settings › Mod list (a file or an `https://` address), or start
 the Manager with `--mod-list <file or address>`.

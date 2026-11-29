@@ -1181,7 +1181,7 @@ namespace DmfdManager
 
             string src = ModList.Source;
             s.Children.Add(Ui.Card(Ui.Stack(Ui.H("Mod list"),
-                Ui.T("Where the Browse page gets the approved mod list from. It comes with the mod kit's releases; a file or web address can be set here (for testing a list, say).", 14, Theme.Muted),
+                Ui.T("Where the Browse page and Get the modding tools get the approved mod list from. By default it's the list of the newest mod kit release on GitHub, so new mods and tools show up without reinstalling the kit (offline, the last list fetched, or the one that came with the kit). A file or web address can be set here (for testing a list, say).", 14, Theme.Muted),
                 Ui.KeyValues("Mod list", src == "" ? "not set up yet" : src),
                 Ui.Row(Ui.Btn("Use a file...", () =>
                        {
@@ -1201,7 +1201,7 @@ namespace DmfdManager
                            listTried = false;
                            Show("settings");
                        }),
-                       Ui.Btn("Default", () => { ModList.Source = ""; ModList.Current = null; listTried = false; Show("settings"); }, false, false, "The list that comes with the mod kit")))));
+                       Ui.Btn("Default", () => { ModList.Source = ""; ModList.Current = null; listTried = false; Show("settings"); }, false, false, "The newest mod kit release's list")))));
 
             s.Children.Add(Ui.Card(Ui.Stack(Ui.H("Manager data"),
                 Ui.T("Settings, save backups, problem reports and the manager's own log, kept in the ModManager folder next to the game.", 14, Theme.Muted),

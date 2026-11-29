@@ -13,7 +13,9 @@ Makes, in dist/, everything a GitHub release of version <v> holds (upload them a
 - DMFD-ModdingTools-<v>.zip: the .bat files, the tools, docs, and the portable Python in
   tools/python (unpack python.org's "Windows embeddable package (64-bit)", 3.11, there first; it
   isn't in git);
-- mods.json, the mod list the Mod Manager reads (Browse page, "Get the modding tools"). Its links
+- mods.json (attach it too: Managers 0.11+ read the newest release's copy through
+  .../releases/latest/download/mods.json), the mod list the Mod Manager reads (Browse page,
+  "Get the modding tools"). Its links
   point at this release's files on GitHub (RELEASE_URL), with their sizes and SHA-256; a copy also
   goes into the player zip next to the Manager, which reads it when no other list is set
   (docs/mod-list.md);

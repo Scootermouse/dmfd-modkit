@@ -7,6 +7,9 @@ For modders; players get no gameplay changes, and 0.11 players can play online w
 
 - **The modding tools fix from 0.10.1** (below) is in this release's tools, and the Mod Manager's
   "Get the modding tools" now fetches them.
+- **The Mod Manager reads the newest release's mod list** from GitHub (each release now attaches its
+  `mods.json`), so new tools and mod versions show up on Browse and Get the modding tools without
+  reinstalling the kit. Offline it uses the last list fetched, or the one that came with the kit.
 - **American spelling, as the game uses:** color, gray, center, armor and so on, in the docs, tools
   and Mod Manager. The `items.csv` column is now `color`; `colour` still works, and so do mods
   built with older tools.

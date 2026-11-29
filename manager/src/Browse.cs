@@ -2,6 +2,9 @@
 // The approved mod list (mods.json, kept with the mod kit's releases): what the Browse page shows
 // and installs. Every download is checked against the list (size and SHA-256) before it reaches
 // the mods folder. The list is cached in ModManager\browse, so the page works offline.
+// By default it's the mods.json attached to the newest release on GitHub (LatestList), so new
+// mods and tools reach every kit without reinstalling it; the copy that came with the kit is
+// the fallback when that can't be fetched and nothing is saved yet.
 //
 // mods.json:
 //   { "format": 1, "updated": "2026-11-10",
@@ -55,17 +58,22 @@ namespace DmfdManager
         static string CacheSource { get { return Path.Combine(Dir, "source.txt"); } }
         public static string Override;  // --mod-list (testing)
 
-        // Where the list comes from: settings.ini [browse] list= (a URL or a file), else mods.json
-        // next to this manager (a kit with its list), else none yet.
+        // GitHub serves this file from whichever release is newest (each release attaches its
+        // mods.json, written by tools/make_release.py).
+        public const string LatestList = "https://github.com/Scootermouse/dmfd-modkit/releases/latest/download/mods.json";
+
+        // The list that came with this kit, next to the manager.
+        static string Bundled { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mods.json"); } }
+
+        // Where the list comes from: settings.ini [browse] list= (a URL or a file), else the
+        // newest release's list (LatestList).
         public static string Source
         {
             get
             {
                 if (!string.IsNullOrEmpty(Override)) return Override;
                 string s = Ini.Get(Paths.SettingsFile, "browse", "list");
-                if (s != "") return s;
-                string here = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mods.json");
-                return File.Exists(here) ? here : "";
+                return s != "" ? s : LatestList;
             }
             set { Ini.Set(Paths.SettingsFile, "browse", "list", value ?? ""); }
         }
@@ -146,7 +154,19 @@ namespace DmfdManager
                     }
                 }
                 catch (Exception) { }
-                Log.Write("mod list: couldn't fetch " + src + ": " + e.Message + (Current != null ? " (using the saved copy)" : ""));
+                bool bundled = false;
+                if (Current == null && src == LatestList && File.Exists(Bundled))
+                {
+                    try
+                    {
+                        Current = Parse(File.ReadAllText(Bundled, Encoding.UTF8));  // its links are absolute
+                        LoadedAt = File.GetLastWriteTime(Bundled);
+                        bundled = true;
+                    }
+                    catch (Exception) { }
+                }
+                Log.Write("mod list: couldn't fetch " + src + ": " + e.Message +
+                          (bundled ? " (using the list that came with the kit)" : Current != null ? " (using the saved copy)" : ""));
             }
         }
 
