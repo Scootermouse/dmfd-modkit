@@ -1,4 +1,4 @@
-// Quick Spells: auto-finish and spell hotkeys for the Witch and Oracle (solo only).
+// Quick Spells: auto-finish and spell hotkeys for the Witch and Oracle (solo and online).
 #pragma once
 #include "../common/modbase.h"
 
@@ -11,7 +11,7 @@ extern const QsSpell QS_SPELLS[QS_CLASSES][QS_SPELLS_PER_CLASS];
 extern const char* const QS_CLASS_NAMES[QS_CLASSES];
 bool QuickspellReady();          // the hook sites hold the game's code
 bool QuickspellInit();           // hooks
-bool IsSolo();                   // the game's own player-count check; call on the game thread
+bool IsLocalPlayer(void* player);  // controlled on this PC (the game's own test); game thread
 int QsSpellSeq(int id, int* out);  // a spell's buttons; 0 before the game is patched
 bool QsHotkeyDown(int key, const _XINPUT_STATE* xs);
 void QsKeyName(int key, char* out, int n);

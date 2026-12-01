@@ -15,6 +15,21 @@ struct ClassBal { float dealt[CLS_COUNT], taken[CLS_COUNT]; };
 extern const char* const CLASS_NAMES[CLS_COUNT];  // Empress, Warrior, Shinobi, Witch, Oracle, Bandit
 extern const char* const CLASS_KEYS[CLS_COUNT];   // ini names
 
+// Witch spells: a multiplier per spell, shot type and level (on top of the class's
+// damage dealt). Spells = the plain bolt and the four enchants; types = Basic,
+// Condense, Homing; levels = Lv1, Lv2, Lv3 (Power Ups). Plus her familiar (the owl).
+// WS_HEAL scales how much her Heal spell heals (not damage).
+enum { WS_PLAIN, WS_FIRE, WS_ICE, WS_THUNDER, WS_WIND, WS_HEAL, WS_COUNT, WS_OWL = WS_COUNT };
+enum { WM_COUNT = 3, WL_COUNT = 3 };
+struct WitchBal { float f[WS_COUNT][WM_COUNT][WL_COUNT]; float owl; float regen; };  // regen = Regen's healing per tick
+extern const char* const WS_NAMES[WS_COUNT];  // Plain, Fire, Ice, Thunder, Wind, Heal
+extern const char* const WS_KEYS[WS_COUNT];
+extern const char* const WM_NAMES[WM_COUNT];  // Basic, Condense, Homing
+extern const char* const WM_KEYS[WM_COUNT];
+extern const char* const WL_NAMES[WL_COUNT];  // Lv1, Lv2, Lv3
+extern const char* const WL_KEYS[WL_COUNT];
+WitchBal WitchVanilla();                       // all 1.0
+
 struct Settings {
     char preset[32];           // a preset name or "Custom"
     Profile solo, coop;        // values in effect
@@ -22,6 +37,8 @@ struct Settings {
     Profile coopHost;          // our co-op values before syncing; combat ones are what we publish as host
     ClassBal classes;          // ours: used solo, and published when hosting
     ClassBal classesCoop;      // in effect in co-op: the host's, or all 1 when not synced
+    WitchBal witch;            // ours: used solo, and published when hosting
+    WitchBal witchCoop;        // in effect in co-op: the host's, or all 1 when not synced
     bool unlockClasses;        // Oracle and Bandit available from the start
 };
 
@@ -33,6 +50,11 @@ extern const int PRESET_COUNT;                 // including Custom
 // Live multipliers as 16.16 fixed point, read by the hooks: [0] = co-op, [1] = solo.
 extern volatile int32_t g_fix[2][K_COUNT];
 extern volatile int32_t g_classFix[2][2][CLS_COUNT];  // [co-op/solo][dealt/taken][class], 16.16
+extern volatile int32_t g_witchFix[2][WS_COUNT][WM_COUNT][WL_COUNT];  // [co-op/solo]..., 16.16
+extern volatile int32_t g_owlFix[2];
+extern volatile int32_t g_regenFix[2];
+// The game's own per-hit multiplier for a Witch spell (from its tables), or 0 if unknown.
+float WitchGameMul(int spell, int mode, int level);
 extern volatile LONG g_dropsDirty;  // set when rare drop values may have changed
 
 void SettingsInit(const char* dir);      // load or create dir\dmfd_mod.ini
@@ -44,7 +66,12 @@ void SettingsSet(const Settings& s, bool save);  // apply live; optionally write
 // ---- patches ----
 bool CodeReady();         // game code decrypted and unmodified at every hook site
 bool PatchGame();         // verify and install all hooks; false (and nothing changed) on mismatch
-void ApplyDrops(bool solo);  // rewrite rare chances for the given profile
+void ApplyDrops(bool solo);
+void ApplyHeals(bool solo);  // write the Heal rows into the game's heal table
+void ApplyHeals(bool solo);  // write the Heal rows into the game's heal table
+bool WitchHooksInit();   // Regen strength hook
+void HealLogInit();      // (unused)
+void HealWatchPoll();    // test builds: log what heals the Witch (mod thread)  // rewrite rare chances for the given profile
 extern volatile LONG g_lastSolo;  // last solo state seen by a hook (-1 = none yet)
 // Why IsSolo decided what it did; SOLO_ROOM + n = online room with n players.
 enum { SOLO_NO_GAME, SOLO_NO_OBJ, SOLO_FLAG, SOLO_NO_ROOM, SOLO_ROOM_IDLE, SOLO_NOT_ONLINE, SOLO_ROOM };
@@ -65,6 +92,7 @@ struct NetState {
     bool synced;      // both: co-op combat uses host values
     Profile host;     // the host's co-op combat values
     ClassBal hostClasses;
+    WitchBal hostWitch;
 };
 void NetInit();
 void NetPoll();      // background thread, a few times a second

@@ -1,6 +1,7 @@
-// Rebalance's tabs in the loader's in-game menu: Balance and Classes.
+// Rebalance's tabs in the loader's in-game menu: Balance, Classes and Witch.
 #include "mod.h"
 #include <cstdio>
+#include <cmath>
 #include "imgui.h"
 
 static const char* const LABELS[K_COUNT] = { "Damage taken", "Damage dealt", "Enemy HP", "Boss HP", "EXP", "Gold", "Rare drops" };
@@ -148,7 +149,190 @@ static void DrawClassesTab()
         changed = commit = true;
     }
     if (ImGui::Checkbox("Oracle and Bandit unlocked from the start", &s.unlockClasses)) changed = commit = true;
-    Status();
+    if (changed || commit) SettingsSet(s, commit);
+}
+
+// A red-tinted button that asks before doing anything; true once the player confirms.
+static bool ResetButton(const char* label, const char* question, float width = 0)
+{
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.45f, 0.12f, 0.12f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.62f, 0.16f, 0.16f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.75f, 0.20f, 0.20f, 1.0f));
+    if (ImGui::Button(label, ImVec2(width, 0))) ImGui::OpenPopup(label);
+    ImGui::PopStyleColor(3);
+    bool yes = false;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal(label, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted(question);
+        ImGui::Spacing();
+        if (ImGui::Button("Reset", ImVec2(120, 0))) { yes = true; ImGui::CloseCurrentPopup(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    return yes;
+}
+
+// Each spell's color, so switching between them is easy to see.
+static const ImVec4 WS_COLORS[WS_COUNT] = {
+    ImVec4(0.62f, 0.50f, 0.85f, 1.0f),  // Plain: violet
+    ImVec4(0.90f, 0.32f, 0.20f, 1.0f),  // Fire: red
+    ImVec4(0.40f, 0.75f, 0.95f, 1.0f),  // Ice: light blue
+    ImVec4(0.95f, 0.85f, 0.25f, 1.0f),  // Thunder: yellow
+    ImVec4(0.40f, 0.85f, 0.45f, 1.0f),  // Wind: green
+    ImVec4(0.95f, 0.45f, 0.70f, 1.0f),  // Heal: pink
+};
+static ImVec4 Shade(ImVec4 c, float k, float a = 1.0f) { return ImVec4(c.x * k, c.y * k, c.z * k, a); }
+
+// Witch: a multiplier per spell, shot type and level, and one for her familiar.
+static void DrawWitchTab()
+{
+    static int spell = WS_THUNDER;
+    Settings s = SettingsGet();
+    bool changed = false, commit = false;
+    NetState net = NetGet();
+    bool hostRules = net.synced && !net.hosting;
+    ImGui::TextDisabled("Multiplies the Witch's spells, on top of her row in the Classes tab.");
+    if (hostRules)
+        ImGui::TextDisabled("Co-op uses the host's values (shown in brackets). Yours apply solo.");
+    else
+        ImGui::TextDisabled("Used solo, and for everyone in your room when you host.");
+    ImGui::Spacing();
+
+    // Fixed widths so nothing moves when the spell or its "*" changes.
+    float pad = ImGui::GetStyle().FramePadding.x * 2;
+    float spellW = ImGui::CalcTextSize("Thunder*").x + pad + 16;
+    for (int sp = 0; sp < WS_COUNT; sp++) {
+        if (sp) ImGui::SameLine();
+        bool cur = sp == spell;
+        bool edited = false;
+        for (auto& row : s.witch.f[sp]) for (float v : row) edited |= v != 1.0f;
+        char label[32];
+        sprintf_s(label, edited ? "%s*###sp%d" : "%s###sp%d", WS_NAMES[sp], sp);
+        ImVec4 c = WS_COLORS[sp];
+        ImGui::PushStyleColor(ImGuiCol_Button, cur ? Shade(c, 0.75f) : Shade(c, 0.30f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Shade(c, cur ? 0.85f : 0.50f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Shade(c, 0.95f));
+        ImGui::PushStyleColor(ImGuiCol_Text, cur ? ImVec4(0.05f, 0.05f, 0.05f, 1.0f) : ImVec4(0.92f, 0.92f, 0.92f, 1.0f));
+        if (ImGui::Button(label, ImVec2(spellW, 0))) spell = sp;
+        ImGui::PopStyleColor(4);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip(sp == WS_PLAIN ? "Her bolts with no enchant."
+                              : sp == WS_HEAL ? "How much her Heal spell heals."
+                                              : "Her %s enchant spells.", WS_NAMES[sp]);
+    }
+    ImGui::Spacing();
+    ImVec4 col = WS_COLORS[spell];
+    ImGui::TextColored(col, spell == WS_PLAIN ? "Plain bolts" : spell == WS_HEAL ? "Heal (amount healed)" : "%s spells",
+                       WS_NAMES[spell]);
+
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, Shade(col, 0.22f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, Shade(col, 0.32f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, Shade(col, 0.40f));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, Shade(col, 0.85f));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, col);
+    if (ImGui::BeginTable("witch", 1 + WL_COUNT, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+        for (int l = 0; l < WL_COUNT; l++) ImGui::TableSetupColumn(WL_NAMES[l], ImGuiTableColumnFlags_WidthStretch, 1.2f);
+        ImGui::TableHeadersRow();
+        for (int m = 0; m < WM_COUNT; m++) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(WM_NAMES[m]);
+            for (int l = 0; l < WL_COUNT; l++) {
+                ImGui::TableNextColumn();
+                float& v = s.witch.f[spell][m][l];
+                char fmt[32];
+                if (hostRules) sprintf_s(fmt, "x%%.2f  (x%.2f)", net.hostWitch.f[spell][m][l]);
+                else strcpy_s(fmt, "x%.2f");
+                ImGui::PushID(m * WL_COUNT + l);
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (ImGui::SliderFloat("##v", &v, 0.0f, 4.0f, fmt)) changed = true;
+                if (ImGui::IsItemDeactivatedAfterEdit()) commit = true;
+                if (ImGui::IsItemHovered()) {
+                    float game = WitchGameMul(spell, m, l);
+                    if (game > 0 && spell == WS_HEAL)
+                        ImGui::SetTooltip("Heal %s, %s.\nThe game's heal power: %.2f (%.2f with this).\n"
+                                          "It heals about this many times a base that grows with her level or stats."
+                                          "\nCtrl+click to type a value.",
+                                          WM_NAMES[m], WL_NAMES[l], game, game * v);
+                    else if (game > 0)
+                        ImGui::SetTooltip("%s %s, %s.\nThe game's own multiplier per hit: x%.2f (x%.2f with this).\n"
+                                          "Ctrl+click to type a value.",
+                                          WS_NAMES[spell], WM_NAMES[m], WL_NAMES[l], game, game * v);
+                    else
+                        ImGui::SetTooltip("%s %s, %s.\nCtrl+click to type a value.", WS_NAMES[spell], WM_NAMES[m], WL_NAMES[l]);
+                }
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndTable();
+    }
+    ImGui::PopStyleColor(5);
+
+    char label[48], question[96];
+    sprintf_s(label, "Reset %s###resetspell", spell == WS_PLAIN ? "plain bolts" : WS_NAMES[spell]);
+    sprintf_s(question, "Set every %s multiplier back to x1.00?", spell == WS_PLAIN ? "plain bolt" : WS_NAMES[spell]);
+    float resetW = ImGui::CalcTextSize("Reset plain bolts").x + pad + 16;
+    if (ResetButton(label, question, resetW)) {
+        for (auto& row : s.witch.f[spell]) for (float& v : row) v = 1.0f;
+        changed = commit = true;
+    }
+    ImGui::SameLine();
+    if (ResetButton("Reset all Witch values", "Set every Witch spell, her familiar and Regen back to x1.00?")) {
+        s.witch = WitchVanilla();
+        changed = commit = true;
+    }
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    if (ImGui::BeginTable("witchmore", 2, ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 3.6f);
+        struct Row { const char* name; float* v; float host; ImVec4 color; const char* tip; };
+        const Row rows[] = {
+            { "Familiar", &s.witch.owl, net.hostWitch.owl, ImVec4(0.75f, 0.75f, 0.75f, 1.0f),
+              "Her familiar's attack (Holy damage)." },
+            { "Regen", &s.witch.regen, net.hostWitch.regen, WS_COLORS[WS_HEAL],
+              "How much her Regen heals per tick. The game's amount is 3% of max HP every 2 seconds.\n"
+              "Only the Witch's Regen; the Oracle's stays as it is." },
+        };
+        for (int i = 0; i < 2; i++) {
+            const Row& r = rows[i];
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(r.name);
+            ImGui::TableNextColumn();
+            char fmt[32];
+            if (hostRules) sprintf_s(fmt, "x%%.2f  (x%.2f)", r.host);
+            else strcpy_s(fmt, "x%.2f");
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, Shade(r.color, 0.22f));
+            ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, Shade(r.color, 0.32f));
+            ImGui::PushStyleColor(ImGuiCol_FrameBgActive, Shade(r.color, 0.40f));
+            ImGui::PushStyleColor(ImGuiCol_SliderGrab, Shade(r.color, 0.85f));
+            ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, r.color);
+            ImGui::PushID(i);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::SliderFloat("##v", r.v, 0.0f, 4.0f, fmt)) changed = true;
+            if (ImGui::IsItemDeactivatedAfterEdit()) commit = true;
+            if (ImGui::IsItemHovered()) {
+                if (i == 1) {
+                    // Same rounding and limits as the Regen hook: power 30 = 3%, capped at 21%.
+                    int power = (int)lround(30.0 * *r.v);
+                    if (power < 1) power = 1;
+                    if (power > 210) power = 210;
+                    ImGui::SetTooltip("%s\nAt x%.2f: %.1f%% of max HP every 2 seconds.\nCtrl+click to type a value.",
+                                      r.tip, *r.v, power / 10.0);
+                } else {
+                    ImGui::SetTooltip("%s\nCtrl+click to type a value.", r.tip);
+                }
+            }
+            ImGui::PopID();
+            ImGui::PopStyleColor(5);
+        }
+        ImGui::EndTable();
+    }
     if (changed || commit) SettingsSet(s, commit);
 }
 
@@ -156,4 +340,5 @@ void TabsInit()
 {
     AddMenuTab("Balance", DrawBalanceTab);
     AddMenuTab("Classes", DrawClassesTab);
+    AddMenuTab("Witch", DrawWitchTab);
 }

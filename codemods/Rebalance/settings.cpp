@@ -21,6 +21,30 @@ static const Profile PRESETS[] = {
 const char* const CLASS_NAMES[CLS_COUNT] = { "Empress", "Warrior", "Shinobi", "Witch", "Oracle", "Bandit" };
 const char* const CLASS_KEYS[CLS_COUNT] = { "empress", "warrior", "shinobi", "witch", "oracle", "bandit" };
 
+const char* const WS_NAMES[WS_COUNT] = { "Plain", "Fire", "Ice", "Thunder", "Wind", "Heal" };
+const char* const WS_KEYS[WS_COUNT] = { "plain", "fire", "ice", "thunder", "wind", "heal" };
+const char* const WM_NAMES[WM_COUNT] = { "Basic", "Condense", "Homing" };
+const char* const WM_KEYS[WM_COUNT] = { "basic", "condense", "homing" };
+const char* const WL_NAMES[WL_COUNT] = { "Lv1", "Lv2", "Lv3" };
+const char* const WL_KEYS[WL_COUNT] = { "lv1", "lv2", "lv3" };
+volatile int32_t g_witchFix[2][WS_COUNT][WM_COUNT][WL_COUNT];
+volatile int32_t g_owlFix[2];
+volatile int32_t g_regenFix[2];
+
+WitchBal WitchVanilla()
+{
+    WitchBal w;
+    for (auto& a : w.f) for (auto& b : a) for (float& v : b) v = 1.0f;
+    w.owl = 1.0f;
+    w.regen = 1.0f;
+    return w;
+}
+
+static void WitchKey(char* out, int n, int sp, int m, int l)
+{
+    sprintf_s(out, n, "%s_%s_%s", WS_KEYS[sp], WM_KEYS[m], WL_KEYS[l]);
+}
+
 const char* const PRESET_NAMES[] = { "Vanilla", "Light", "Easy", "Story", "Custom" };
 const int PRESET_COUNT = 5;
 
@@ -40,10 +64,11 @@ static const char DEFAULT_INI[] =
     "; In co-op, damage and HP settings come from the host, and only when everyone in the\n"
     "; room has the mod (otherwise combat is vanilla). Your own [coop] combat values are\n"
     "; what you use when you host. EXP, gold and drops are always your own.\n"
-    "; unlock_classes = 1: Oracle and Bandit are unlocked from the start.\n"
+    "; unlock_classes = 1: Oracle and Bandit are unlocked from the start (off by default;\n"
+    ";   once the game saves, they stay unlocked in that save).\n"
     "[mod]\n"
     "preset=Vanilla\n"
-    "unlock_classes=1\n"
+    "unlock_classes=0\n"
     "config_version=3\n"
     "\n"
     "[solo]\n"
@@ -66,7 +91,14 @@ static const char DEFAULT_INI[] =
     "\n"
     "; Per-class damage, on top of damage_dealt / damage_taken above (1.0 = no change),\n"
     "; e.g. witch_dealt=1.4. Used solo and when you host; in co-op the host's apply.\n"
-    "[classes]\n";
+    "[classes]\n"
+    "\n"
+    "; Witch spells, on top of witch_dealt: <spell>_<type>_<level>, e.g. thunder_homing_lv2=1.5.\n"
+    "; spell = plain, fire, ice, thunder, wind, or heal (how much Heal heals);\n"
+    "; type = basic, condense, homing; level = lv1, lv2, lv3. familiar = her familiar;\n"
+    "; regen = how much her Regen heals per tick.\n"
+    "; Used solo and when you host; in co-op the host's apply.\n"
+    "[witch]\n";
 
 static void Trim(char* s)
 {
@@ -115,6 +147,7 @@ void SettingsResolve(Settings& s)
         s.classesCoop.dealt[c] = net.synced ? net.hostClasses.dealt[c] : 1.0f;
         s.classesCoop.taken[c] = net.synced ? net.hostClasses.taken[c] : 1.0f;
     }
+    s.witchCoop = net.synced ? net.hostWitch : WitchVanilla();
 }
 
 static void LogSettings(const Settings& s)
@@ -127,6 +160,14 @@ static void LogSettings(const Settings& s)
             s.classesCoop.taken[c] != 1.0f)
             Log("  %-13s dealt %.2f taken %.2f  coop dealt %.2f taken %.2f", CLASS_NAMES[c], s.classes.dealt[c],
                 s.classes.taken[c], s.classesCoop.dealt[c], s.classesCoop.taken[c]);
+    for (int sp = 0; sp < WS_COUNT; sp++)
+        for (int m = 0; m < WM_COUNT; m++)
+            for (int l = 0; l < WL_COUNT; l++)
+                if (s.witch.f[sp][m][l] != 1.0f || s.witchCoop.f[sp][m][l] != 1.0f)
+                    Log("  witch %s %s %s: %.2f  coop %.2f", WS_NAMES[sp], WM_NAMES[m], WL_NAMES[l], s.witch.f[sp][m][l],
+                        s.witchCoop.f[sp][m][l]);
+    if (s.witch.regen != 1.0f || s.witchCoop.regen != 1.0f) Log("  witch regen: %.2f  coop %.2f", s.witch.regen, s.witchCoop.regen);
+    if (s.witch.owl != 1.0f || s.witchCoop.owl != 1.0f) Log("  witch familiar: %.2f  coop %.2f", s.witch.owl, s.witchCoop.owl);
 }
 
 static void WriteF(const char* sec, const char* key, float v)
@@ -152,6 +193,16 @@ void SettingsSet(const Settings& in, bool save)
         g_classFix[1][0][c] = (int32_t)lround(s.classes.dealt[c] * 65536.0);
         g_classFix[1][1][c] = (int32_t)lround(s.classes.taken[c] * 65536.0);
     }
+    for (int sp = 0; sp < WS_COUNT; sp++)
+        for (int m = 0; m < WM_COUNT; m++)
+            for (int l = 0; l < WL_COUNT; l++) {
+                g_witchFix[0][sp][m][l] = (int32_t)lround(s.witchCoop.f[sp][m][l] * 65536.0);
+                g_witchFix[1][sp][m][l] = (int32_t)lround(s.witch.f[sp][m][l] * 65536.0);
+            }
+    g_owlFix[0] = (int32_t)lround(s.witchCoop.owl * 65536.0);
+    g_owlFix[1] = (int32_t)lround(s.witch.owl * 65536.0);
+    g_regenFix[0] = (int32_t)lround(s.witchCoop.regen * 65536.0);
+    g_regenFix[1] = (int32_t)lround(s.witch.regen * 65536.0);
     g_dropsDirty = 1;
     g_unlockClasses = s.unlockClasses;
     if (save) {
@@ -168,6 +219,15 @@ void SettingsSet(const Settings& in, bool save)
             sprintf_s(key, "%s_taken", CLASS_KEYS[c]);
             WriteF("classes", key, s.classes.taken[c]);
         }
+        for (int sp = 0; sp < WS_COUNT; sp++)
+            for (int m = 0; m < WM_COUNT; m++)
+                for (int l = 0; l < WL_COUNT; l++) {
+                    char key[48];
+                    WitchKey(key, sizeof key, sp, m, l);
+                    WriteF("witch", key, s.witch.f[sp][m][l]);
+                }
+        WriteF("witch", "familiar", s.witch.owl);
+        WriteF("witch", "regen", s.witch.regen);
         WritePrivateProfileStringA(nullptr, nullptr, nullptr, g_path);  // flush the profile cache
         FileTime(&g_mtime);  // our own write, not an outside edit
     }
@@ -188,7 +248,7 @@ static void Load()
     Settings s{};
     GetPrivateProfileStringA("mod", "preset", "Vanilla", s.preset, sizeof s.preset, g_path);
     Trim(s.preset);
-    s.unlockClasses = GetPrivateProfileIntA("mod", "unlock_classes", 1, g_path) != 0;
+    s.unlockClasses = GetPrivateProfileIntA("mod", "unlock_classes", 0, g_path) != 0;
     for (int k = 0; k < K_COUNT; k++) {
         s.customSolo.m[k] = ReadF("solo", KIND_KEYS[k], 1.0f);
         s.customCoop.m[k] = ReadF("coop", KIND_KEYS[k], 1.0f);
@@ -200,6 +260,15 @@ static void Load()
         sprintf_s(key, "%s_taken", CLASS_KEYS[c]);
         s.classes.taken[c] = ReadF("classes", key, 1.0f);
     }
+    for (int sp = 0; sp < WS_COUNT; sp++)
+        for (int m = 0; m < WM_COUNT; m++)
+            for (int l = 0; l < WL_COUNT; l++) {
+                char key[48];
+                WitchKey(key, sizeof key, sp, m, l);
+                s.witch.f[sp][m][l] = ReadF("witch", key, 1.0f);
+            }
+    s.witch.owl = ReadF("witch", "familiar", 1.0f);
+    s.witch.regen = ReadF("witch", "regen", 1.0f);
     bool known = !_stricmp(s.preset, "Custom");
     for (int i = 0; i < PRESET_COUNT; i++) known |= !_stricmp(PRESET_NAMES[i], s.preset);
     if (!known) Log("unknown preset '%s', using Custom values", s.preset);

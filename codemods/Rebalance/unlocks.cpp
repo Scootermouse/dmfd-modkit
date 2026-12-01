@@ -14,7 +14,7 @@ static const uint32_t UNLOCK_SCAN = 0xC92630;      // sets the flags from charac
 static const uint32_t CHARA_HUD_CTOR = 0xABCAE0;   // character creation HUD setup, reads the flags directly
 static const uint32_t UNLOCK_BITS = 0x2 | 0x8;
 
-volatile LONG g_unlockClasses = 1;
+volatile LONG g_unlockClasses = 0;  // off unless the settings say so
 
 using ClassAvailFn = char(__fastcall*)(uint8_t*, void*, int);
 using ScanFn = void(__fastcall*)(uint8_t*, void*);

@@ -15,7 +15,7 @@
 
 static const int GAMEMODE_SHIFT = 0;  // the loader separates rooms now
 static const char MOD_KEY[] = "dmfdmod";
-static const int NET_VERSION = 2;  // bump when the synced settings change meaning
+static const int NET_VERSION = 3;  // 3: + the Witch spell table  // bump when the synced settings change meaning
 
 // ISteamMatchmaking009 vtable slots
 enum { MM_ADD_NUM_FILTER = 6, MM_JOIN = 14, MM_LEAVE = 15, MM_NUM_MEMBERS = 17, MM_MEMBER_BY_INDEX = 18,
@@ -65,12 +65,21 @@ static void HostPayload(char* out, int n)
                        s.coopHost.m[K_ENEMY_HP], s.coopHost.m[K_BOSS_HP]);
     for (int c = 0; c < CLS_COUNT; c++)
         len += snprintf(out + len, n - len, "|%.3f|%.3f", s.classes.dealt[c], s.classes.taken[c]);
+    for (int sp = 0; sp < WS_COUNT; sp++)
+        for (int m = 0; m < WM_COUNT; m++)
+            for (int l = 0; l < WL_COUNT; l++)
+                len += snprintf(out + len, n - len, "|%.3f", s.witch.f[sp][m][l]);
+    snprintf(out + len, n - len, "|%.3f|%.3f", s.witch.owl, s.witch.regen);
 }
 
-// "version|taken|dealt|enemy|boss" then dealt|taken per class.
-static bool ParsePayload(const char* p, Profile& host, ClassBal& cls)
+enum { WITCH_VALUES = WS_COUNT * WM_COUNT * WL_COUNT + 2 };
+static const int PAYLOAD_MAX = 1024;
+
+// "version|taken|dealt|enemy|boss", dealt|taken per class, then the Witch table
+// (spell, type, level order), the familiar and Regen.
+static bool ParsePayload(const char* p, Profile& host, ClassBal& cls, WitchBal& witch)
 {
-    float v[4 + 2 * CLS_COUNT];
+    float v[4 + 2 * CLS_COUNT + WITCH_VALUES];
     char* end;
     if (strtol(p, &end, 10) != NET_VERSION) return false;
     for (float& f : v) {
@@ -87,6 +96,12 @@ static bool ParsePayload(const char* p, Profile& host, ClassBal& cls)
         cls.dealt[c] = v[4 + 2 * c];
         cls.taken[c] = v[5 + 2 * c];
     }
+    const float* w = v + 4 + 2 * CLS_COUNT;
+    for (int sp = 0; sp < WS_COUNT; sp++)
+        for (int m = 0; m < WM_COUNT; m++)
+            for (int l = 0; l < WL_COUNT; l++) witch.f[sp][m][l] = *w++;
+    witch.owl = w[0];
+    witch.regen = w[1];
     return true;
 }
 
@@ -106,7 +121,7 @@ static bool __fastcall h_setData(void* mm, void* edx, u64 lobby, const char* key
         g_net.hosting = true;
         LeaveCriticalSection(&g_netLock);
         if (first) {
-            char p[256];
+            char p[PAYLOAD_MAX];
             HostPayload(p, sizeof p);
             o_setData(mm, edx, lobby, MOD_KEY, p);
             Log("net: hosting a modded room");
@@ -215,7 +230,7 @@ void NetPoll()
         g_published = mine && !strcmp(mine, ver);
     }
     if (hosting) {  // keep the published host values current
-        char p[256];
+        char p[PAYLOAD_MAX];
         HostPayload(p, sizeof p);
         const char* cur = o_getData(g_mm, nullptr, lobby, MOD_KEY);
         if (!cur || strcmp(cur, p)) o_setData(g_mm, nullptr, lobby, MOD_KEY, p);
@@ -234,13 +249,14 @@ void NetPoll()
         if (!v || strcmp(v, ver)) ns.allModded = false;
     }
     const char* host = o_getData(g_mm, nullptr, lobby, MOD_KEY);
-    if (host && ParsePayload(host, ns.host, ns.hostClasses)) ns.hostModded = true;
+    if (host && ParsePayload(host, ns.host, ns.hostClasses, ns.hostWitch)) ns.hostModded = true;
     ns.synced = ns.allModded && ns.hostModded;
 
     EnterCriticalSection(&g_netLock);
     bool status = ns.synced != g_net.synced || ns.members != g_net.members || ns.allModded != g_net.allModded;
     bool values = memcmp(&ns.host, &g_net.host, sizeof ns.host) != 0 ||
-                  memcmp(&ns.hostClasses, &g_net.hostClasses, sizeof ns.hostClasses) != 0;
+                  memcmp(&ns.hostClasses, &g_net.hostClasses, sizeof ns.hostClasses) != 0 ||
+                  memcmp(&ns.hostWitch, &g_net.hostWitch, sizeof ns.hostWitch) != 0;
     if (g_lobby == lobby) g_net = ns;
     LeaveCriticalSection(&g_netLock);
     if (status)

@@ -4,6 +4,7 @@
 #include "mod.h"
 #include <cstring>
 #include <cstdio>
+#include <intrin.h>
 
 static uintptr_t g_base;
 
@@ -104,6 +105,145 @@ static int AttackerClass(uint8_t* atk)
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
 
+// ---- Witch spells ----
+// Each of her spells is its own attack object; its C++ class (from RTTI) says which:
+// cPshWork03 plain bolt, 07 Fire, 08 Ice, 06 Wind, PshWork0a::cNormal/cCondense/
+// cHoming Thunder, 09 her familiar (the owl). Their attack entry is table + 36 * (5 * type + level),
+// with type/level at +18C/+18A for the plain bolt and +180/+188 for the enchants
+// (all read in the game's set-up code and seen in game logs, Nov 2026).
+static const uint32_t WITCH_TABLES[WS_COUNT] = { 0x28B3B80, 0x281B4A8, 0x28F1F10, 0x28230E0, 0x2818A08, 0x28B3DA8 };
+// Heal: cPshWork03 with +180h = 1 uses the table at 0x28B3DA8 (same layout); the
+// amount it heals is a base (13 HP for a Lv44 Witch) times the float at entry +08h:
+// Basic 2.0 / 5.0 / 5.5, Condense 1.0 per tick, Homing 2.0 at Lv1 (seen in game).
+static const uint32_t HEAL_TABLE = 0x28B3DA8;
+static float g_healOrig[15];  // the game's heal powers, before the Heal rows (0 = not read yet)
+static volatile bool g_haveHealOrig;
+
+// The full decorated RTTI name of an object's class, e.g. ".?AVcNormal@PshWork0a@@".
+static const char* RttiName(const void* obj)
+{
+    const uint8_t* vt = *(const uint8_t* const*)obj;
+    const uint8_t* col = *(const uint8_t* const*)(vt - 4);
+    return (const char*)(*(const uint8_t* const*)(col + 12) + 8);
+}
+
+// WS_* or WS_OWL for a Witch attack object's class, -1 for anything else. Cached by vtable.
+static int WitchSpellOf(const uint8_t* atk)
+{
+    static struct { uintptr_t vt; int spell; } cache[32];
+    static volatile LONG used;
+    uintptr_t vt = *(const uintptr_t*)atk;
+    LONG n = used;
+    for (LONG i = 0; i < n && i < 32; i++)
+        if (cache[i].vt == vt) return cache[i].spell;
+    const char* nm = RttiName(atk);
+    int sp = -1;
+    if (!strcmp(nm, ".?AVcPshWork03@@")) sp = WS_PLAIN;
+    else if (!strcmp(nm, ".?AVcPshWork07@@")) sp = WS_FIRE;
+    else if (!strcmp(nm, ".?AVcPshWork08@@")) sp = WS_ICE;
+    else if (!strcmp(nm, ".?AVcPshWork06@@")) sp = WS_WIND;
+    else if (strstr(nm, "@PshWork0a@@")) sp = WS_THUNDER;
+    else if (!strcmp(nm, ".?AVcPshWork09@@")) sp = WS_OWL;
+    if (n < 32) {  // only the game thread runs hits
+        cache[n].vt = vt;
+        cache[n].spell = sp;
+        used = n + 1;
+    }
+    return sp;
+}
+
+// The game's 5 level slots -> Lv1 / Lv2 / Lv3. Slots 0-2 have the same numbers in every
+// table; one / two Power Ups give slots 3 / 4 (seen for the plain bolt, Thunder and Ice;
+// with the Fire contract one Power Up takes Fire straight to slot 4).
+static int WitchLevel(int slot) { return slot >= 4 ? 2 : slot == 3 ? 1 : 0; }
+
+static void WitchShot(const uint8_t* atk, int sp, int* mode, int* slot)
+{
+    if (sp == WS_PLAIN) {
+        *mode = *(const uint16_t*)(atk + 0x18C);
+        *slot = *(const uint16_t*)(atk + 0x18A);
+    } else {
+        *mode = *(const int*)(atk + 0x180);
+        *slot = *(const uint16_t*)(atk + 0x188);
+    }
+    if (*mode < 0 || *mode >= WM_COUNT) *mode = 0;  // e.g. Ice's lingering frost (type 3) counts as Basic
+    if (*slot < 0) *slot = 0;
+    if (*slot > 4) *slot = 4;
+}
+
+float WitchGameMul(int sp, int mode, int level)
+{
+    if (!g_base || sp < 0 || sp >= WS_COUNT) return 0;
+    static const int SLOT[WL_COUNT] = { 0, 3, 4 };
+    __try {
+        if (sp == WS_HEAL) return g_haveHealOrig ? g_healOrig[5 * mode + SLOT[level]] : 0;
+        return *(const float*)(G(WITCH_TABLES[sp]) + 36 * (5 * mode + SLOT[level]) + 0x14);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
+#define WITCH_HIT_LOG 0  // 1 = test builds: log Witch hits, heals and Regen (capped)
+#if WITCH_HIT_LOG
+static void NoteWitch(uint8_t* player);
+#endif
+
+// The Witch tab's multiplier for a hit by one of her attack objects (16.16), or 1.0.
+static int32_t WitchFix(uint8_t* atk, bool solo, int gameDmg, int dmgBefore)
+{
+    __try {
+        if (!atk || PlayerClass(atk) >= 0) return 65536;  // her body never hits
+        int sp = WitchSpellOf(atk);
+        if (sp < 0) return 65536;
+#if WITCH_HIT_LOG
+        NoteWitch(*(uint8_t**)(atk + 0x668));
+#endif
+        int32_t fix;
+        int mode = 0, slot = 0;
+        if (sp == WS_OWL) fix = g_owlFix[solo];
+        else {
+            WitchShot(atk, sp, &mode, &slot);
+            fix = g_witchFix[solo][sp][mode][WitchLevel(slot)];
+        }
+#if WITCH_HIT_LOG
+        static volatile LONG lines;
+        if (InterlockedIncrement(&lines) <= 600) {
+            float mul = 0;
+            if (uint8_t* at = *(uint8_t**)(atk + 0x36C))
+                if (uint8_t* e = *(uint8_t**)(at + 0x60)) mul = *(float*)(e + 0x14);
+            uint8_t* owner = *(uint8_t**)(atk + 0x668);
+            Log("witch hit: %s %s slot %d (%s) | f180=%d w188=%u w18A=%u w18C=%u | contract %d | game mul %.3f | "
+                "damage %d -> %d, Witch tab x%.2f",
+                sp == WS_OWL ? "Familiar" : WS_NAMES[sp], sp == WS_OWL ? "-" : WM_NAMES[mode], slot,
+                sp == WS_OWL ? "-" : WL_NAMES[WitchLevel(slot)], *(int*)(atk + 0x180), *(uint16_t*)(atk + 0x188),
+                *(uint16_t*)(atk + 0x18A), *(uint16_t*)(atk + 0x18C), owner ? owner[0xF5F] : -1, mul, gameDmg,
+                Mul(dmgBefore, fix), fix / 65536.0);
+        }
+#endif
+        return fix;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 65536; }
+}
+
+#if WITCH_HIT_LOG
+// Test builds: a Witch attack object touching a player (her Heal orbs?).
+static void LogWitchOnPlayer(uint8_t* atk, int dmg)
+{
+    static volatile LONG lines;
+    __try {
+        if (!atk || PlayerClass(atk) >= 0 || *(int*)(atk + 0x18) != 3) return;
+        if (PlayerClass(*(uint8_t**)(atk + 0x668)) != 3) return;
+        if (InterlockedIncrement(&lines) > 200) return;
+        int kind = -1, attr = -99;
+        float power = 0, mul = 0;
+        if (uint8_t* at = *(uint8_t**)(atk + 0x36C))
+            if (uint8_t* e = *(uint8_t**)(at + 0x60)) {
+                kind = *(int*)e; power = *(float*)(e + 8); attr = *(int*)(e + 0x10); mul = *(float*)(e + 0x14);
+            }
+        Log("witch on player: %s f180=%d w188=%u w18A=%u w18C=%u | entry kind=%d power=%.2f attr=%d mul=%.3f | value %d",
+            RttiName(atk), *(int*)(atk + 0x180), *(uint16_t*)(atk + 0x188), *(uint16_t*)(atk + 0x18A),
+            *(uint16_t*)(atk + 0x18C), kind, power, attr, mul, dmg);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+#endif
+
 // Final hit damage, before the popup and the HP loss. Players take K_TAKEN and
 // their class's taken; enemies and bosses take K_DEALT and the attacker's
 // class's dealt; then the game's "at least 1" clamp. callerEbp is the hit
@@ -113,13 +253,18 @@ static int __stdcall HitDamage(uint8_t* target, int dmg, uint8_t* callerEbp)
     bool solo = IsSolo();
     int c = PlayerClass(target);
     if (c >= 0) {
+#if WITCH_HIT_LOG
+        LogWitchOnPlayer(*(uint8_t**)(callerEbp - 0x60), dmg);
+#endif
         dmg = Mul(Mul(dmg, g_fix[solo][K_TAKEN]), g_classFix[solo][1][c]);
     }
     else {
         int type = *(int*)(target + 0x18);
         if (type == 1 || type == 2) {
+            int gameDmg = dmg;
             dmg = Mul(dmg, g_fix[solo][K_DEALT]);
-            c = AttackerClass(*(uint8_t**)(callerEbp - 0x60));
+            uint8_t* atk = *(uint8_t**)(callerEbp - 0x60);
+            c = AttackerClass(atk);
             if (c >= 0) {
                 static volatile LONG logged[CLS_COUNT];
                 int before = dmg;
@@ -127,6 +272,7 @@ static int __stdcall HitDamage(uint8_t* target, int dmg, uint8_t* callerEbp)
                 if (!InterlockedExchange(&logged[c], 1))
                     Log("class balance: first %s hit this session, %d -> %d", CLASS_NAMES[c], before, dmg);
             }
+            if (c == 3) dmg = Mul(dmg, WitchFix(atk, solo, gameDmg, dmg));  // Witch (and classes on her moves)
         }
     }
     return dmg < 1 ? 1 : dmg;
@@ -161,9 +307,211 @@ static int __stdcall SpawnHp(uint8_t* actor, int* flat, int perVit)
 // ---- stubs ----
 // Player AddHp (vtable slot 33): scale HP loss that didn't come through the
 // hit path (already scaled there), then continue into the real AddHp.
+#if WITCH_HIT_LOG
+// Test builds: every HP gain of a player, with the code that asked for it, to find
+// where the Witch's Heal decides its amount.
+static void __stdcall LogHeal(uint8_t* player, int delta, uintptr_t ret)
+{
+    static volatile LONG lines;
+    if (InterlockedIncrement(&lines) > 300) return;
+    int c = PlayerClass(player);
+    Log("heal: %s +%d HP (from %#x)", c >= 0 ? CLASS_NAMES[c] : "?", delta, (unsigned)(ret - g_base + 0x400000));
+}
+#endif
+
+#if WITCH_HIT_LOG
+// Test builds: find the code that heals the Witch. A hardware watchpoint (debug
+// register 0) on her HP (status +80h) traps every write on the game thread; when HP
+// goes up, the writer's address and its two callers go into a small queue that the
+// mod thread logs. Armed once she first hits something (that gives us her object
+// and the game thread).
+static volatile uint8_t* g_watchPlayer;
+static volatile DWORD g_watchThread;
+static volatile int* g_hpAddr;
+static volatile LONG g_armed;
+static int g_lastHp = -1;
+struct HealEvent { int before, after; uintptr_t eip, ret1, ret2; };
+static HealEvent g_heals[64];
+static volatile LONG g_healHead, g_healTail;
+
+static uintptr_t Pref(uintptr_t a) { return a ? a - g_base + 0x400000 : 0; }
+
+static LONG CALLBACK WatchHandler(EXCEPTION_POINTERS* ep)
+{
+    if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP) return EXCEPTION_CONTINUE_SEARCH;
+    CONTEXT* c = ep->ContextRecord;
+    if (!(c->Dr6 & 1)) return EXCEPTION_CONTINUE_SEARCH;
+    c->Dr6 = 0;
+    int hp = *g_hpAddr;
+    if (g_lastHp >= 0 && hp > g_lastHp) {
+        LONG h = g_healHead;
+        if (h - g_healTail < 64) {
+            HealEvent& e = g_heals[h & 63];
+            e.before = g_lastHp;
+            e.after = hp;
+            e.eip = c->Eip;
+            e.ret1 = e.ret2 = 0;
+            __try {
+                uintptr_t ebp = c->Ebp;
+                e.ret1 = *(uintptr_t*)(ebp + 4);
+                e.ret2 = *(uintptr_t*)(*(uintptr_t*)ebp + 4);
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            g_healHead = h + 1;
+        }
+    }
+    g_lastHp = hp;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+// Called from the hit hook (game thread) with the Witch's player object. A new area
+// makes a new player object, so the watched address is re-checked on every hit.
+static volatile int* g_wantAddr;
+static void NoteWitch(uint8_t* player)
+{
+    if (!player) return;
+    using CastFn = void*(__fastcall*)(void*, void*);
+    __try {
+        void* a = ((CastFn)G(0x7B3150))(*(void**)(player + 0x39C), nullptr);
+        uint8_t* st = a ? (uint8_t*)((CastFn)G(0x7B2040))(a, nullptr) : nullptr;
+        if (!st || (int*)(st + 0x80) == g_wantAddr) return;
+        g_watchThread = GetCurrentThreadId();
+        g_wantAddr = (int*)(st + 0x80);
+        g_watchPlayer = player;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+// Mod thread: arm the watchpoint once, and log queued heals.
+void HealWatchPoll()
+{
+    if (g_wantAddr && g_wantAddr != g_hpAddr) {
+        if (!g_armed) {
+            g_armed = 1;
+            AddVectoredExceptionHandler(1, WatchHandler);
+        }
+        bool ok = false;
+        HANDLE t = OpenThread(THREAD_GET_CONTEXT | THREAD_SET_CONTEXT | THREAD_SUSPEND_RESUME, FALSE, g_watchThread);
+        if (t && SuspendThread(t) != (DWORD)-1) {
+            g_hpAddr = g_wantAddr;
+            g_lastHp = *g_hpAddr;
+            CONTEXT c{};
+            c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+            if (GetThreadContext(t, &c)) {
+                c.Dr0 = (DWORD)(uintptr_t)g_hpAddr;
+                c.Dr7 = (c.Dr7 & ~0x000F0003u) | 1u | (1u << 16) | (3u << 18);  // L0, write, 4 bytes
+                ok = SetThreadContext(t, &c) != 0;
+            }
+            ResumeThread(t);
+        }
+        if (t) CloseHandle(t);
+        Log(ok ? "heal watch: watching the Witch's HP (%d)" : "heal watch: could not set the watchpoint (%d)", g_lastHp);
+    }
+    while (g_healTail != g_healHead) {
+        HealEvent e = g_heals[g_healTail & 63];
+        g_healTail++;
+        Log("heal watch: HP %d -> %d (+%d) by code at %#x, called from %#x, from %#x", e.before, e.after,
+            e.after - e.before, (unsigned)Pref(e.eip), (unsigned)Pref(e.ret1), (unsigned)Pref(e.ret2));
+    }
+}
+#else
+void HealWatchPoll() {}
+#endif
+
+#if WITCH_HIT_LOG
+// Test builds: the game's healing-effect apply (0xCBBE10; thiscall on the HP status,
+// HP at +80h, max +84h; [this+78h] = the effect, its record at +80h = { fixed, % of
+// max HP }). Every heal goes through it (the HP watchpoint showed it), but it also
+// runs for effects that heal nothing, so only calls that raise HP are logged, with
+// the effect's record and any game objects it points to.
+static const uint32_t APPLY_HEAL = 0xCBBE10;
+using ApplyHealFn = void(__fastcall*)(uint8_t*, void*);
+static ApplyHealFn o_applyHeal;
+
+static const char* ObjName(uintptr_t p)
+{
+    __try {
+        if (p < 0x10000 || (p & 3)) return nullptr;
+        uintptr_t vt = *(uintptr_t*)p;
+        if (vt < g_base || vt > g_base + 0x3000000) return nullptr;
+        const char* nm = RttiName((void*)p);
+        return nm[0] == '.' && nm[1] == '?' ? nm : nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+
+static void __fastcall h_applyHeal(uint8_t* st, void* edx)
+{
+    int before = -1;
+    int rec[48] = {};
+    uint8_t* e = nullptr;
+    __try {
+        before = *(int*)(st + 0x80);
+        e = *(uint8_t**)(st + 0x78);
+        if (e) memcpy(rec, e + 0x80, sizeof rec);  // the game clears it while applying
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    o_applyHeal(st, edx);
+    static volatile LONG lines;
+    __try {
+        int after = *(int*)(st + 0x80);
+        if (after <= before || InterlockedIncrement(&lines) > 100) return;
+        Log("heal: +%d (HP %d -> %d of %d)", after - before, before, after, *(int*)(st + 0x84));
+        for (int i = 0; i < 48; i += 8)
+            Log("heal:   rec+%02X: %08x %08x %08x %08x %08x %08x %08x %08x", i * 4, rec[i], rec[i + 1], rec[i + 2],
+                rec[i + 3], rec[i + 4], rec[i + 5], rec[i + 6], rec[i + 7]);
+        for (int i = 0; i < 48; i++)
+            if (const char* nm = ObjName((uintptr_t)rec[i])) Log("heal:   rec+%02X -> %s", i * 4, nm);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+// Test builds: cAppend_Regene's "set power" (vtable +0Ch, 0xA8E320; thiscall,
+// 3 args, power = per-mille of max HP per 2-second tick, kept at +38h). Logs the
+// power and what the other two arguments point to, to see who cast the regen.
+static const uint32_t REGEN_SET = 0xA8E320;
+using RegenSetFn = void(__fastcall*)(uint8_t*, void*, int, uintptr_t, uintptr_t);
+static RegenSetFn o_regenSet;
+static void __fastcall h_regenSet(uint8_t* self, void* edx, int power, uintptr_t a2, uintptr_t a3)
+{
+    uintptr_t ret = (uintptr_t)_ReturnAddress();
+    o_regenSet(self, edx, power, a2, a3);
+    static volatile LONG lines;
+    if (InterlockedIncrement(&lines) > 100) return;
+    __try {
+        const char* n2 = ObjName(a2);
+        const char* n3 = ObjName(a3);
+        int c2 = n2 ? PlayerClass((void*)a2) : -1, c3 = n3 ? PlayerClass((void*)a3) : -1;
+        int o2 = -1, o3 = -1;
+        if (n2 && c2 < 0 && *(int*)(a2 + 0x18) == 3) o2 = PlayerClass(*(void**)(a2 + 0x668));
+        if (n3 && c3 < 0 && *(int*)(a3 + 0x18) == 3) o3 = PlayerClass(*(void**)(a3 + 0x668));
+        const char* me = ObjName((uintptr_t)self);
+        Log("regen: %s power %d (%d/1000 of max HP per tick) from %#x | arg2 %#x %s %s%s | arg3 %#x %s %s%s",
+            me ? me : "?", (int16_t)power, *(int16_t*)(self + 0x38), (unsigned)Pref(ret),
+            (unsigned)a2, n2 ? n2 : "", c2 >= 0 ? CLASS_NAMES[c2] : "", o2 >= 0 ? CLASS_NAMES[o2] : "",
+            (unsigned)a3, n3 ? n3 : "", c3 >= 0 ? CLASS_NAMES[c3] : "", o3 >= 0 ? CLASS_NAMES[o3] : "");
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+void HealLogInit()
+{
+    Log(HookAt(APPLY_HEAL, h_applyHeal, (void**)&o_applyHeal) ? "heal log hook installed" : "heal log hook failed");
+    Log(HookAt(REGEN_SET, h_regenSet, (void**)&o_regenSet) ? "regen log hook installed" : "regen log hook failed");
+}
+#else
+void HealLogInit() {}
+#endif
+
 static __declspec(naked) void __stdcall HpStub()
 {
     __asm {
+#if WITCH_HIT_LOG
+        mov eax, [esp + 4]
+        test eax, eax
+        jle nolog
+        push ecx
+        push dword ptr [esp + 4]    ; return address
+        push eax
+        push ecx
+        call LogHeal
+        pop ecx
+    nolog:
+#endif
         mov eax, [esp]
         cmp eax, g_hitAddHpRet
         je go
@@ -335,6 +683,11 @@ static const char* DropName(int i)
 static const struct { uint32_t va; const char* orig; } HOOKED[] = {
     { 0xC92540, "558bec518b450883f8050f87" }, { 0xC92630, "558bec83ec088b814c440000" },
     { 0xABCAE0, "558bec6aff68" },
+    { 0xCC6670, "558bec8b4d08" },  // Witch Regen strength
+#if WITCH_HIT_LOG
+    { 0xCBBE10, "558bec83ec1c" },  // heal log (test builds)
+    { 0xA8E320, "558bec668b4508" },  // regen log (test builds)
+#endif
 };
 
 bool CodeReady()
@@ -426,3 +779,81 @@ void ApplyDrops(bool solo)
     VirtualProtect(t, DROP_SIZE * DROP_COUNT, old, &old);
     Log("rare drops for %s profile: %d tables changed", solo ? "solo" : "co-op", changed);
 }
+
+// The Heal rows go into the game's heal table (its entries' power floats), since a
+// heal arrives at the player as a plain amount with no trace of where it came from.
+// Only the Witch's Heal uses this table. The originals are kept so x1.0 restores them.
+void ApplyHeals(bool solo)
+{
+    float* orig = g_healOrig;
+    static int32_t last[15];
+    if (!g_base) return;
+    float* t[15];
+    for (int i = 0; i < 15; i++) t[i] = (float*)(G(HEAL_TABLE) + 36 * i + 0x08);
+    if (!g_haveHealOrig) {
+        if (*t[0] <= 0) return;  // filled at start-up; not yet
+        for (int i = 0; i < 15; i++) orig[i] = *t[i];
+        g_haveHealOrig = true;
+        for (int32_t& l : last) l = -1;
+    }
+    static const int LEVEL_OF_SLOT[5] = { 0, 0, 0, 1, 2 };
+    int changed = 0;
+    for (int i = 0; i < 15; i++) {
+        int32_t fix = g_witchFix[solo][WS_HEAL][i / 5][LEVEL_OF_SLOT[i % 5]];
+        if (fix == last[i]) continue;
+        last[i] = fix;
+        *t[i] = (float)(orig[i] * (fix / 65536.0));  // bss, already writable
+        changed++;
+    }
+    if (changed) Log("heal table for %s profile: %d entries set", solo ? "solo" : "co-op", changed);
+}
+
+// Regen: a regen projectile (cPshWork03 with +180h = 2) hitting a player gives it a
+// cAppend_Regene whose power comes from 0xCC6670(projectile): (bonus% + 100) x 30 / 100,
+// i.e. 30 = 3% of max HP every 2 s (seen in game for both the Witch and the Oracle).
+// Scaled here when the projectile is the Witch's, so the Oracle's Regen stays as it is.
+static const uint32_t REGEN_POWER = 0xCC6670;
+using RegenPowerFn = int(__stdcall*)(uint8_t*);
+static RegenPowerFn o_regenPower;
+static int __stdcall RegenPowerScaled(uint8_t* atk, int p)
+{
+    if (p <= 0) return p;
+    __try {
+        if (PlayerClass(*(void**)(atk + 0x668)) != 3) return p;  // Witch (and classes on her moves)
+        int32_t fix = g_regenFix[ModIsSolo()];
+        int v = (int)(((int64_t)p * fix + 32768) >> 16);
+        if (v < 1) v = 1;
+        if (v > 210) v = 210;  // the game's own cap
+#if WITCH_HIT_LOG
+        Log("regen: Witch Regen power %d -> %d", p, v);
+#endif
+        return v;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return p; }
+}
+
+// The caller (0xCC6FA7..0xCC6FB8) computes Regen's duration first and keeps that
+// float in xmm0 across this call; the game's function never touches xmm0, but C++
+// code may. So the hook saves and restores xmm0 itself, or Regen ends at once.
+static __declspec(naked) int __stdcall h_regenPower(uint8_t*)
+{
+    __asm {
+        sub esp, 16
+        movups [esp], xmm0
+        push dword ptr [esp + 20]   // atk
+        call dword ptr [o_regenPower]
+        push eax                    // p
+        push dword ptr [esp + 24]   // atk
+        call RegenPowerScaled
+        movups xmm0, [esp]
+        add esp, 16
+        ret 4
+    }
+}
+
+bool WitchHooksInit()
+{
+    bool ok = HookAt(REGEN_POWER, h_regenPower, (void**)&o_regenPower);
+    Log(ok ? "Witch Regen hook installed" : "Witch Regen hook failed");
+    return ok;
+}
+

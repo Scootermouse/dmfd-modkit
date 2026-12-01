@@ -1,12 +1,13 @@
-# Holy Up: how the example code mod works
+# Empress Piety Down: how the example code mod works
 
-Holy Up (`codemods/HolyUp`) is the kit's example of a code mod that rebalances a vanilla class.
+Empress Piety Down (`codemods/HolyUp`; it was called Holy Up until 0.16, and its folder, DLL and
+settings file keep that name so updates replace it) is the kit's example of a code mod that rebalances a vanilla class.
 The Empress's Holy shots mark enemies with stacks. Each stack lowers the enemy's PIE (shown with
 the game's own red number and blue PIE-down badge) and raises the Holy damage the enemy takes
 from the whole party. The chance to add a stack grows with her PIE. Every number is a slider in
 the in-game menu (Insert), saved in `mods\HolyUp\holyup.ini`.
 
-**How sure each part is.** *Confirmed in game* = seen working in the game (solo).
+**How sure each part is.** *Confirmed in game* = seen working in the game.
 *Program only* = read from the disassembly, not checked. Addresses are in the unpacked exe at
 base 0x400000.
 
@@ -56,15 +57,36 @@ base 0x400000.
 
 ## How the mod does it
 
-- MinHook on the three damage paths, the status update (0xCBC620) and the refresh (0xCBBE10).
+- MinHook on the Holy damage path (0xCC55E0), the status update (0xCBC620) and the refresh
+  (0xCBBE10).
 - On an Empress Holy hit: a chance of (her PIE × `chance_per_pie`) % to add a stack (×
   `barrage_chance_mult` for the barrage), up to `max_stacks`, lasting `seconds` (default 30, like
   Burn), refreshed by each new stack.
 - Each stack: the enemy's PIE goes down by `pie_down_per_stack` (through the work area above) and
   every Holy hit on it is raised by `bonus_per_stack` % (whoever lands it).
-- Online it is `online=same`: everyone in a room needs it. Whether the stacks match on every
-  machine is **not tested yet** (*program only*: hits seem to be worked out per player; enemies
-  have a network id every machine agrees on, +0x4C8/+0x4CC, which can carry the stacks).
+
+## Online (*confirmed in game*, two players, 0.16)
+
+It is `online=same`: everyone in a room needs it.
+
+- **Every PC works out every player's hits.** So if each PC rolled for the Empress's hits (0.14),
+  each got different stacks. Now only the PC that plays her rolls: "played on this PC" is the
+  game's own test, vtable +0x1DC (for players, +0x102B set).
+- **Stacks travel like the game's own hit messages.** When a hit lands, the game sends a message
+  about that enemy (`EmDamageInfo`, built by 0x7A8680) to every other PC with 0xD86190
+  (`thiscall` on the app object 0x7C9770: enemy network id lo/hi, the enemy's counter at +0x4DC,
+  data, size; header: id lo/hi, type hash, counter, flag, then the payload). The mod sends its own
+  small message type ("this enemy now has N stacks") the same way, one frame after the hit.
+- **Receiving:** messages for an actor are pulled with 0xD86E80 (`thiscall` on the app: out,
+  id lo, id hi). The mod hooks it and takes its own messages out (unlink 0x7B6B50, then drop the
+  reference) before any enemy class sees a type it doesn't know. Each PC keeps the highest count
+  it has heard for the enemy and refreshes the timer.
+- **Enemies are kept by network id** (+0x4C8/+0x4CC), which every PC agrees on.
+- **The host's settings are used by everyone**, shared as Steam room data the way Rebalance shares
+  its numbers; members also publish their version, and until everyone in the room has the same
+  version each PC keeps its own stacks.
+- The enemy's owner (+0x4E5, the PC that last hit it; it changes often) doesn't matter here.
+- The mod logs its first 40 hits, sent and heard stacks to `mods\HolyUp\mod.log`.
 
 ## Lessons for other code mods
 

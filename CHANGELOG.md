@@ -1,6 +1,33 @@
 # Changelog
 
-## 0.11 (not released yet): modder fixes and Effect Tweaks 0.4
+## 0.12 (2026-12-01): Quick Spells and Empress Piety Down online
+
+For players. Online, everyone in a room needs the same versions of Rebalance and Empress Piety Down
+(0.11 players have older ones; the game says what differs when joining).
+
+- **Holy Up is now called Empress Piety Down (0.16).** Its folder, DLL and settings file keep the
+  old name (`mods\HolyUp`), so updating replaces it and your settings stay.
+  - **Works online:** in 0.14 every player's game rolled the Empress's stacks itself, so each
+    player saw different stacks. Now only the game of the player who plays her rolls, and it tells
+    the others through the game's own messages about enemies. Everyone uses the host's settings.
+    Tested with two players: the stacks matched.
+  - The menu shows stacks sent and heard from others; `mod.log` notes the first 40 of each.
+  - How it works: [docs/empress-piety-down.md](docs/empress-piety-down.md).
+- **Quick Spells 1.1 works online.** Only the caster's own game reads the chant buttons and the
+  others get the finished spell, so auto-finish and hotkeys need nothing from other players
+  (they don't need the mod). Tested with two players.
+  - Fix: setting a hotkey to a numpad key sometimes saved it as a game button (`Pad37`); keys are
+    now checked first.
+- **Rebalance 0.18:**
+  - **New Witch tab:** scale every Witch spell on its own by element (Plain, Fire, Ice, Thunder,
+    Wind, Heal), type (Basic, Condense, Homing) and level, plus how much Heal and Regen heal and
+    her familiar's attack. The Oracle's spells stay as they are. Online, the host's values are
+    used.
+  - **Unlocking the Oracle and Bandit from the start is now off by default** (Classes tab).
+    Existing settings files keep what they say.
+  - The solo / online box only shows on the Balance tab.
+
+## 0.11 (2026-11-29): modder fixes and Effect Tweaks 0.4
 
 For modders; players get no gameplay changes, and 0.11 players can play online with 0.10 players
 (unless Effect Tweaks is switched on: see below).

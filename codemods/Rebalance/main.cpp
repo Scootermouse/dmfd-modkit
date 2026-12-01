@@ -2,7 +2,7 @@
 #include "mod.h"
 
 const char MOD_NAME_STR[] = "Rebalance";
-const char MOD_VERSION_STR[] = "0.17";
+const char MOD_VERSION_STR[] = "0.18";
 
 static volatile LONG g_patchState;  // 0 = not yet, 1 = in progress, 2 = done
 
@@ -15,7 +15,11 @@ static void TryPatch(bool final)
         g_patchState = 0;
         return;
     }
-    if (PatchGame()) UnlocksInit();
+    if (PatchGame()) {
+        UnlocksInit();
+        WitchHooksInit();
+        HealLogInit();
+    }
     g_patchState = 2;
 }
 
@@ -37,11 +41,13 @@ static DWORD WINAPI ModThread(LPVOID)
         }
         SettingsPoll();
         NetPoll();
+        HealWatchPoll();
         LONG solo = g_lastSolo < 0 ? 1 : g_lastSolo;
         if (InterlockedExchange(&g_dropsDirty, 0) || solo != dropsFor) {
             dropsFor = solo;
             ApplyDrops(solo != 0);
         }
+        ApplyHeals(solo != 0);  // cheap when nothing changed; waits for the game's table
     }
 }
 

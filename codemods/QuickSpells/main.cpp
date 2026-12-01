@@ -5,7 +5,7 @@
 #include "imgui.h"
 
 const char MOD_NAME_STR[] = "Quick Spells";
-const char MOD_VERSION_STR[] = "1.0";
+const char MOD_VERSION_STR[] = "1.1";
 
 static CRITICAL_SECTION g_lock;
 static QsSettings g_s;
@@ -13,7 +13,7 @@ static char g_path[MAX_PATH];
 static FILETIME g_mtime;
 
 static const char DEFAULT_INI[] =
-    "; Quick Spells: Witch and Oracle chanting (solo only for now).\n"
+    "; Quick Spells: Witch and Oracle chanting, solo and online.\n"
     "; enabled = 1: once only one spell matches what you've entered, the rest is entered for you.\n"
     "; Spell hotkeys (set them in the in-game menu's Spells tab), e.g. witch_condense=LB: while\n"
     ";   chanting, the hotkey enters the whole spell. Hotkeys: LB RB LT RT, a game button\n"
@@ -197,7 +197,6 @@ static void DrawSpellsTab()
         ImGui::SetTooltip("How fast auto-finish and hotkeys enter buttons.\n"
                           "Around 160 ms keeps the chant's normal rhythm, sounds and effects.");
     ImGui::TextDisabled("Hotkeys work while chanting: start the chant, then press the hotkey.");
-    ImGui::TextDisabled("Solo only for now.");
 
     if (g_capturing >= 0) {
         int k = QsCapture(MenuKey());

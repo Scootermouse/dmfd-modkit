@@ -10,10 +10,10 @@ report problems: https://github.com/Scootermouse/dmfd-modkit/issues
 - Rebalance: damage, enemy and boss HP, EXP, gold and rare-drop
   multipliers, per-class damage. Online, the host's settings are used.
 - Quick Spells: auto-finish and spell hotkeys for the Witch and the
-  Oracle (solo only).
+  Oracle, solo and online (other players don't need it).
 - Skip Quit Confirmation: quitting from the menu skips the "are you
   sure?" box (can be switched off in the in-game menu).
-- Holy Up: the Empress's Holy shots mark enemies; each stack lowers their
+- Empress Piety Down: the Empress's Holy shots mark enemies; each stack lowers their
   PIE and raises the Holy damage they take from the whole party.
 
 Each mod can be switched on and off in the Mod Manager, and its settings
@@ -56,7 +56,7 @@ DataMod and ModManager folders.
 PLAYING ONLINE
 --------------
 Everyone in a room needs the same mods that matter online (Rebalance and
-Holy Up here; Quick Spells and Skip Quit don't count). With them you see
+Empress Piety Down here; Quick Spells and Skip Quit don't count). With them you see
 other modded rooms, not vanilla ones. Joining a room whose mods differ is
 stopped, and the game says what to install, disable or update; the Mod
 Manager's Home page can then make a profile for that room.

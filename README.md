@@ -19,9 +19,9 @@ the game's own files.
 - **Mods included**
   - **Rebalance**: damage, enemy and boss HP, EXP, gold and rare-drop multipliers, per-class damage.
     Online, the host's settings are used.
-  - **Quick Spells**: auto-finish and spell hotkeys for the Witch and the Oracle (solo only).
+  - **Quick Spells**: auto-finish and spell hotkeys for the Witch and the Oracle (solo and online; other players don't need it).
   - **Skip Quit Confirmation**: quitting from the menu skips the "are you sure?" box.
-  - **Holy Up**: an example code mod. The Empress's Holy shots mark enemies; each stack lowers their
+  - **Empress Piety Down**: an example code mod. The Empress's Holy shots mark enemies; each stack lowers their
     PIE (with the game's own PIE-down badge) and raises the Holy damage they take from the party.
 
 **For modders** (the modding tools: Mod Manager → Build a mod → Get the modding tools; they bring
@@ -31,10 +31,10 @@ their own Python)
 - **Extra classes**: up to 127 in all, on extra pages of character select, each with its own
   name, body, palette, pictures and saved characters, using one of the six classes' moves.
 - Body animations: whole new frames, new timing, and new hit boxes per frame.
-- Code mods: a small API (`codemods/common`) and a complete example (Holy Up).
+- Code mods: a small API (`codemods/common`) and a complete example (Empress Piety Down).
 
 Guides: [docs/modding.md](docs/modding.md) (how to make mods), [FORMAT.md](FORMAT.md) (the game's
-file formats), [docs/moves.md](docs/moves.md) (how a class's moves work), [docs/holy-up.md](docs/holy-up.md)
+file formats), [docs/moves.md](docs/moves.md) (how a class's moves work), [docs/empress-piety-down.md](docs/empress-piety-down.md)
 (the example code mod), [docs/mod-list.md](docs/mod-list.md) (how the Manager finds mods, now and
 later).
 
@@ -56,7 +56,7 @@ Windows SmartScreen or an antivirus may warn about the Manager or the DLLs becau
 signed. If Windows says "Windows protected your PC", click **More info** → **Run anyway**.
 
 **Switching mods on and off:** the Manager's **Mods** page. Mods that change the game for everyone
-in an online room (Rebalance, Holy Up) must match between players; the game tells you what
+in an online room (Rebalance, Empress Piety Down) must match between players; the game tells you what
 differs when you try to join a room.
 
 **Updating:** copy a newer kit over the old one (your settings in `mods\<Mod>\` and the
@@ -101,8 +101,7 @@ end of `dmfd_content.log`; you don't need to report that one.
   switches a feature off if it doesn't match.
 - **Online:** everyone in a room needs the same mods that matter online (the Mod Manager and the
   game tell you what differs). Modded rooms only see modded rooms. Extra classes online have had
-  only small tests with two players; Holy Up's stacks online are untested.
-- Quick Spells works solo only.
+  only small tests with two players.
 - A character's name once came back blank in an online session. The likely cause (an empty copy
   restored over a class slot) is fixed in 0.9, but it was not reproduced, so report it if you see it.
 - Extra classes use one of the six classes' moves. New moves need a code mod; brand-new

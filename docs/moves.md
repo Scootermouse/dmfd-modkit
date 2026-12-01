@@ -50,7 +50,7 @@ Input goes through the game's own actions, so any controller works (as our rules
   other machines' copies of her receive it in her switchboard **0xD515E0** (a list of
   `Pl00…Info` types, hashes at 0x28C241C…0x28C246C) and start the same coroutines. So every move
   exists twice: "decide locally" and "replay a note from the network".
-- **MP cost** (Holy Up's "piety" is unrelated): per element, ×100 internally. On the ground a flat
+- **MP cost** (Empress Piety Down's "piety" is unrelated): per element, ×100 internally. On the ground a flat
   cost (`0x28BFEF0`: none 500, Wood 750, **Fire 400**, Earth 900, Metal 700, Water 500). In the
   air each further press costs more, by a counter at player+0x1098 that resets on landing
   (`0x28BFF20`…`0x28BFF80`; Fire 400 → 1200 → 2400 → 4000). Equipment can cut it to ×0.85 / ×0.7
@@ -108,18 +108,18 @@ Input goes through the game's own actions, so any controller works (as our rules
 |---|---|---|---|
 | +0x00 | 0 | 0 | kind, via status vtable +0x48 (unclear) |
 | +0x04 | 2 | 2 | element (1 Wood … 5 Water) |
-| +0x08 | **160** | **450** | power (motion value ×100) — the real one Holy Up was missing |
+| +0x08 | **160** | **450** | power (motion value ×100) — the real one Empress Piety Down was missing |
 | +0x0C | 4 | 4 | ? (same in every shot table) |
 | +0x10 | **7** | 7 | attribute: 0–5 physical, 6 magic, **7 Holy**, −1 = the weapon's; status vtable +0x4C may convert it |
-| +0x14 | 1.0 | 1.0 | multiplier (what Holy Up logged as "motion value") |
+| +0x14 | 1.0 | 1.0 | multiplier (what Empress Piety Down logged as "motion value") |
 | +0x18 / +0x1C / +0x20 | 0 / 100.0 / 100 | same | not identified (hit-stop / knock-back / stun?) |
 
   Other elements: Wood 425/567, Earth 155 (×3), Metal 800/550 (+2 laser entries), Water 150/700.
 - **The hit:** the dispatcher 0xCC4560 takes the entry (index from `attacker vtable+0x68
   (hit+0x38)`), turns +0x10 into the path (0xCC44B0/C0/E0: <6 physical, 6 magic, 7 Holy) and calls
-  0xCC4620 / 0xCC4E20 / 0xCC55E0. So Holy Up's 12/32 fireball/barrage damage ≈ 160/450 power. ✔
-  matches. (Holy Up's "barrage", entry 1, is the charged shot's table entry.)
-- *Program only:* the power values were not changed and re-measured in game; Holy Up's logged
+  0xCC4620 / 0xCC4E20 / 0xCC55E0. So Empress Piety Down's 12/32 fireball/barrage damage ≈ 160/450 power. ✔
+  matches. (Empress Piety Down's "barrage", entry 1, is the charged shot's table entry.)
+- *Program only:* the power values were not changed and re-measured in game; Empress Piety Down's logged
   damage fits them.
 
 ## 2. Data or code: the map
@@ -143,7 +143,7 @@ Input goes through the game's own actions, so any controller works (as our rules
 
 `tools/dmfd_data.py` finds **no** move data in DataHash: none of the info names, coroutine names or
 their hashes appear in any of the 1,046 files. So Build mod can change only the looks; everything
-else needs a code mod (MinHook hooks or patched constants, like Holy Up and Rebalance).
+else needs a code mod (MinHook hooks or patched constants, like Empress Piety Down and Rebalance).
 
 ## 3. Where a class's move set lives, and how `moves` maps an extra class
 
@@ -216,12 +216,12 @@ On **the Shinobi's own player object**, not on the enemy:
   link or by its network id) with a timer → my shots steer to it"**.
 - On a class built on the Empress we can't reuse player+0x106C (those offsets mean other things
   for the Empress: +0x1098 is her air-shot counter, +0x10A8 her Metal lock target). A code mod keeps
-  its own small table: tagger player → enemy + timer, as Holy Up keeps its stacks.
+  its own small table: tagger player → enemy + timer, as Empress Piety Down keeps its stacks.
 - Hooks: the Empress's hit callback (slot 91, 0xD642E0) for "my dash hit", or (as the
   test mod did) note the class's own body hitting an enemy at the damage roll 0xCC4560 while its
   dash runs (*confirmed in game*).
 - Online: tag by the enemy's network id (+0x4C8/+0x4CC), which every machine agrees on — that is
-  how the game itself shares the Shinobi's mark. This also answers Holy Up's open question ("an
+  how the game itself shares the Shinobi's mark. This also answers Empress Piety Down's open question ("an
   enemy id both games agree on").
 
 ## 5. What a test class mod confirmed in game (November 2026)
@@ -274,5 +274,5 @@ A test class that borrows the Empress's moves, with its own art and a code mod, 
   `push body; call 0x7B79B0`.
 - Name hashes (`Pl00ShotInfo`, `Shot`, animation names) are filled by start-up functions at
   0x6C…–0x6E… that load a string into edx. Strings are UTF-8.
-- Logging code mods (MinHook, like Holy Up) answer what static reading can't: which path a hit
+- Logging code mods (MinHook, like Empress Piety Down) answer what static reading can't: which path a hit
   takes, which frame boxes are used, and so on.

@@ -388,8 +388,8 @@ the folder's path in `tools\game.txt` (the Mod Manager writes that file when it 
 Code mods are DLLs the loader starts from `mods\<Name>\` (each with a `mod.ini` naming its `dll=`).
 They change what the game's program does, which data can't: damage rules, moves, menus. See
 `codemods/` in the source: `common/` is the small API they share (logging, hooks with MinHook, a tab
-in the in-game Insert menu; MIT licensed, so mods can use any license), and Holy Up
-(`codemods/HolyUp`, explained in [holy-up.md](holy-up.md)) is a complete example.
+in the in-game Insert menu; MIT licensed, so mods can use any license), and Empress Piety Down
+(`codemods/HolyUp`, explained in [empress-piety-down.md](empress-piety-down.md)) is a complete example.
 Build them with `tools\build_codemods.bat` (Visual Studio 2019 Build Tools, 32-bit).
 
 A code mod's `online=` in `mod.ini` says whether everyone in a room needs it (`same`) or not (`any`).

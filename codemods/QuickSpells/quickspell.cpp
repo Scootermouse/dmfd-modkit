@@ -8,8 +8,9 @@
 // stops when the chant ends (cast, chant button pressed again, knocked out of
 // it), another button is entered, or the player is hit.
 //
-// Solo only for now: with other players, every player's chant runs on every
-// machine and inputs are synced, which needs more work to do safely.
+// Online: only the caster's own PC reads chant buttons and runs the matcher; the
+// other PCs get the chant and its result as notes (docs/quickspells-online.md). So the
+// buttons entered here never leave this PC, and the mod works in any room.
 #include "quickspells.h"
 #include <xinput.h>
 #include <cstring>
@@ -58,7 +59,7 @@ static int g_entered[16], g_nEntered;  // buttons the chant has taken so far
 static int g_queue[16], g_qLen, g_qPos;  // buttons still to feed
 static uint32_t g_lastFrame;
 static ULONGLONG g_lastPressMs;  // when the chant last took a button (ours or the player's)
-static bool g_solo;
+static bool g_local;            // the chanting player is played on this PC
 static bool g_prevHot[QS_SPELLS_PER_CLASS];
 
 
@@ -134,13 +135,13 @@ static char __fastcall h_button(void* player, void* edx, int btn)
         ClearQueue(nullptr);
         g_nEntered = 0;
         for (bool& h : g_prevHot) h = true;  // a held hotkey must be pressed again
-        g_solo = IsSolo();
-        if (!g_solo) Log("quickspell: off for this chant (other players in the quest)");
+        g_local = IsLocalPlayer(player);
+        if (!g_local) Log("quickspell: off for this chant (not the player on this PC)");
     }
     g_player = player;
     g_class = cls;
     g_chantFrame = f;
-    if (!g_solo) return o_button(player, edx, btn);
+    if (!g_local) return o_button(player, edx, btn);
     if (f != g_lastFrame) {
         g_lastFrame = f;
         OnChantFrame(f);
@@ -154,7 +155,7 @@ static char __fastcall h_button(void* player, void* edx, int btn)
 
 static int AfterMatch(void* player, int btn, int* mask, int index, int result)
 {
-    if (player != g_player || !g_solo) return result;
+    if (player != g_player || !g_local) return result;
     if (index == 0) g_nEntered = 0;
     if (g_nEntered < 16) g_entered[g_nEntered++] = btn;
 
@@ -269,11 +270,19 @@ int QsParseKey(const char* s)
 }
 
 // Any hotkey being pressed right now (for rebinding in the menu); 0 if none.
-// Esc first (it cancels), then the game's buttons (shoulders and triggers first;
-// not A/B/X/Y, 0x1C-0x1F, which the chant itself uses), then other keys.
+// Esc first (it cancels), then keyboard keys, then the game's buttons (shoulders and
+// triggers first; not A/B/X/Y, 0x1C-0x1F, which the chant itself uses). Keys come before
+// game buttons because the game counts some keys (numpad keys, for one) as its buttons
+// too: checking those first saved a numpad key as "Pad37".
 int QsCapture(int ignoreVk)
 {
-    if (GameFocused() && (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) return VK_ESCAPE;
+    if (GameFocused()) {
+        if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) return VK_ESCAPE;
+        for (int vk = 8; vk < 256; vk++) {
+            if (vk == ignoreVk || (vk >= VK_LBUTTON && vk <= VK_XBUTTON2) || vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU) continue;
+            if (GetAsyncKeyState(vk) & 0x8000) return vk;
+        }
+    }
     for (int id = 0x18; id <= 0x1B; id++)
         if (GameButton(id)) return QS_ACT | id;
     for (int id = 0; id < ACT_COUNT; id++)
@@ -281,11 +290,6 @@ int QsCapture(int ignoreVk)
             Log("quickspell: captured game button %02X", id);
             return QS_ACT | id;
         }
-    if (!GameFocused()) return 0;
-    for (int vk = 8; vk < 256; vk++) {
-        if (vk == ignoreVk || (vk >= VK_LBUTTON && vk <= VK_XBUTTON2) || vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU) continue;
-        if (GetAsyncKeyState(vk) & 0x8000) return vk;
-    }
     return 0;
 }
 
@@ -309,21 +313,13 @@ void QsFormatSeq(const int* seq, int len, char* out, int n)
     out[i] = 0;
 }
 
-// The solo check the Rebalance mod also uses (the game's party-size HP scaling): solo-mode
-// flag, no online room, or a room with one player. When the game's state is unknown
-// (the hub town), we're solo unless we're in an online room.
-static const uint32_t GET_GAME = 0x7C9770, GET_GAME_OBJ = 0x7B1770;
-
-bool IsSolo()
+// Is this player controlled on this PC? (vtable +1DCh, the test the game makes before the
+// chant loop reads buttons and before it sends its network notes.)
+bool IsLocalPlayer(void* player)
 {
     __try {
-        using GetGame = void*(__cdecl*)();
-        using GetObj = uint8_t*(__fastcall*)(void* self, void* unused);
-        void* g = ((GetGame)G(GET_GAME))();
-        uint8_t* o = g ? ((GetObj)G(GET_GAME_OBJ))(g, nullptr) : nullptr;
-        if (!o) return !InOnlineRoom();
-        uint8_t* room = *(uint8_t**)(o + 0x3E8);
-        return o[0x1446] || !room || !room[0x1A] || room[0x18] <= 1;
+        using Fn = bool(__fastcall*)(void*, void*);
+        return (*(Fn*)(*(uintptr_t*)player + 0x1DC))(player, nullptr);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
