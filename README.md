@@ -100,7 +100,7 @@ The background art is the game's own, read by the Manager from your Steam librar
    Either way is fine:
    - **GitHub:** open a new issue on the [Issues page](https://github.com/Scootermouse/dmfd-modkit/issues)
      (a free GitHub account is needed) and drag the report zip into it.
-   - **Discord:** DM the zip to **Scootermouse** on the Dragon Marked for Death server.
+   - **Discord:** DM the zip to **scootermouse** on the **Dragon Marked for Discord** server.
 
 Since 0.13 the logs hold no saves, folder paths, Windows user names, Steam account ids, other
 players' names or clock times (each log says so near its top), so they're safe to share. Open the
