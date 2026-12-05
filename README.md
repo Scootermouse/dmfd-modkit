@@ -92,14 +92,19 @@ The background art is the game's own, read by the Manager from your Steam librar
    zip (`ModManager\reports\dmfd_report <number>.zip`) with the game's and the mods' logs and your
    mod list, and opens the folder. The logs are rewritten each time the game starts, so do this
    **before** launching again.
-2. Open a new issue on the [Issues page](https://github.com/Scootermouse/dmfd-modkit/issues)
-   (a free GitHub account is needed). Say:
+2. Send it with a few words on:
    - what you did and what happened (and what you expected);
    - solo or online, and which class;
    - whether it happens again if you repeat it.
-3. Drag the report zip into the issue. Since 0.13 the logs hold no saves, folder paths, Windows
-   user names, Steam account ids, other players' names or clock times (each log says so near its
-   top), so they're safe to post. Open the zip if you'd like to check.
+
+   Either way is fine:
+   - **GitHub:** open a new issue on the [Issues page](https://github.com/Scootermouse/dmfd-modkit/issues)
+     (a free GitHub account is needed) and drag the report zip into it.
+   - **Discord:** DM the zip to **Scootermouse** on the Dragon Marked for Death server.
+
+Since 0.13 the logs hold no saves, folder paths, Windows user names, Steam account ids, other
+players' names or clock times (each log says so near its top), so they're safe to share. Open the
+zip if you'd like to check.
 
 A crash right when you close the game with Alt+F4 is normal and shows as a `CRASH` line at the
 end of `dmfd_content.log`; you don't need to report that one.
