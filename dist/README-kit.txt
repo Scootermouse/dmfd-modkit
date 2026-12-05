@@ -1,10 +1,10 @@
 Dragon Marked for Death - Mod Kit {version}
 ==========================================
 
-An unofficial, fan-made mod kit: a mod loader, a Mod Manager and four
+An unofficial, fan-made mod kit: a mod loader, a Mod Manager and five
 mods, without changing any of the game's own files.
 
-WORK IN PROGRESS: 0.9 is a pre-release. Expect rough edges, and please
+WORK IN PROGRESS: this is a pre-release. Expect rough edges, and please
 report problems: https://github.com/Scootermouse/dmfd-modkit/issues
 
 - Rebalance: damage, enemy and boss HP, EXP, gold and rare-drop
@@ -15,6 +15,9 @@ report problems: https://github.com/Scootermouse/dmfd-modkit/issues
   sure?" box (can be switched off in the in-game menu).
 - Empress Piety Down: the Empress's Holy shots mark enemies; each stack lowers their
   PIE and raises the Holy damage they take from the whole party.
+- Co-op Diagnostics (beta): records how enemies and bosses stay in sync
+  online, to measure co-op problems. Changes nothing in the game; see
+  mods\CoopDiag\README.txt.
 
 Each mod can be switched on and off in the Mod Manager, and its settings
 are in the in-game menu (Insert).
@@ -74,8 +77,8 @@ Close the game, then in the manager: Log > Report a problem. It collects
 the logs into one zip (and opens its folder). The logs are rewritten each
 time the game starts, so do this before launching again. Then open an
 issue at https://github.com/Scootermouse/dmfd-modkit/issues , say what you
-did and what happened, and attach the zip. The logs hold no saves, but
-they do contain folder paths (which can include your Windows user name).
+did and what happened, and attach the zip. The logs hold no saves, folder
+paths, user names, account ids, player names or clock times.
 
 
 LICENSE AND SOURCE

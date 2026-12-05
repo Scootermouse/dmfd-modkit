@@ -46,6 +46,7 @@ Manager. Another mod folder builds with `tools\py.bat tools\build_mod.py --mod <
 | `unlock` | Story progress needed before shops sell it: `0` = from the start, `-1` = never (even with `shop` set). |
 | `equip` | Who can equip it: `all`, or class names joined with `+`, e.g. `shinobi+bandit` (empress, warrior, shinobi, witch, oracle, bandit). |
 | `element` | Physical weapons (daggers, swords, axes, greatswords, kunai, shuriken): their element, `none`, `wind`, `fire`, `poison`, `thunder` or `ice` (the game's names; or 0-5). Elemental weapons can inflict that element's status effect. Books and crystals get their element from an effect instead (`MAGIC_UP_ELEMENT`, whose value is the same number: 1 wind ... 5 ice), so this column is empty for them in `all_items.csv`. |
+| `level` | The level a character needs to equip it, 0-255 (e.g. Akashic Records 55). `all_items.csv` lists each item's. |
 | `str` `agi` `int` `vit` `luc` `pie` | Stat bonuses while equipped, as on the stat panel's left column. |
 | `atk` `matk` `def` `mdef` `acc` `macc` `crt` | Combat bonuses while equipped: ATK, M.ATK, DEF, M.DEF, ACC, M.ACC, CRT. |
 | `icon` | Icon number (Herb 16, bottles 14, food 15). |

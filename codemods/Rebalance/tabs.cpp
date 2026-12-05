@@ -192,11 +192,12 @@ static void DrawWitchTab()
     bool changed = false, commit = false;
     NetState net = NetGet();
     bool hostRules = net.synced && !net.hosting;
-    ImGui::TextDisabled("Multiplies the Witch's spells, on top of her row in the Classes tab.");
-    if (hostRules)
-        ImGui::TextDisabled("Co-op uses the host's values (shown in brackets). Yours apply solo.");
-    else
-        ImGui::TextDisabled("Used solo, and for everyone in your room when you host.");
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("Multiplies the Witch's spells, stacking with the values in the Classes tab. "
+                        "Does not affect spells cast by the Oracle. %s",
+                        hostRules ? "Co-op uses the host's values (shown in brackets). Yours apply solo."
+                                  : "Applies to all players when you host a room.");
+    ImGui::PopTextWrapPos();
     ImGui::Spacing();
 
     // Fixed widths so nothing moves when the spell or its "*" changes.
@@ -223,8 +224,7 @@ static void DrawWitchTab()
     }
     ImGui::Spacing();
     ImVec4 col = WS_COLORS[spell];
-    ImGui::TextColored(col, spell == WS_PLAIN ? "Plain bolts" : spell == WS_HEAL ? "Heal (amount healed)" : "%s spells",
-                       WS_NAMES[spell]);
+    ImGui::TextColored(col, spell == WS_PLAIN ? "Plain bolts" : "%s spells", WS_NAMES[spell]);
 
     ImGui::PushStyleColor(ImGuiCol_FrameBg, Shade(col, 0.22f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, Shade(col, 0.32f));
@@ -252,12 +252,12 @@ static void DrawWitchTab()
                 if (ImGui::IsItemHovered()) {
                     float game = WitchGameMul(spell, m, l);
                     if (game > 0 && spell == WS_HEAL)
-                        ImGui::SetTooltip("Heal %s, %s.\nThe game's heal power: %.2f (%.2f with this).\n"
+                        ImGui::SetTooltip("Heal %s, %s.\nDefault heal power: %.2f (%.2f with this).\n"
                                           "It heals about this many times a base that grows with her level or stats."
                                           "\nCtrl+click to type a value.",
                                           WM_NAMES[m], WL_NAMES[l], game, game * v);
                     else if (game > 0)
-                        ImGui::SetTooltip("%s %s, %s.\nThe game's own multiplier per hit: x%.2f (x%.2f with this).\n"
+                        ImGui::SetTooltip("%s %s, %s.\nDefault multiplier per hit: x%.2f (x%.2f with this).\n"
                                           "Ctrl+click to type a value.",
                                           WS_NAMES[spell], WM_NAMES[m], WL_NAMES[l], game, game * v);
                     else
@@ -279,34 +279,31 @@ static void DrawWitchTab()
         changed = commit = true;
     }
     ImGui::SameLine();
-    if (ResetButton("Reset all Witch values", "Set every Witch spell, her familiar and Regen back to x1.00?")) {
-        s.witch = WitchVanilla();
+    if (ResetButton("Reset all spells", "Set every Witch spell multiplier back to x1.00?")) {
+        WitchBal w = WitchVanilla();
+        memcpy(s.witch.f, w.f, sizeof w.f);
         changed = commit = true;
     }
 
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
-    if (ImGui::BeginTable("witchmore", 2, ImGuiTableFlags_SizingStretchProp)) {
+    enum { R_PLAIN, R_REGEN, R_START, R_DRAIN, R_CAST };
+    struct Row { const char* name; float* v; float host; ImVec4 color; int kind; const char* tip; };
+    auto drawRows = [&](const char* id, const Row* rows, int n) {
+        if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingStretchProp)) return;
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 0.8f);
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 3.6f);
-        struct Row { const char* name; float* v; float host; ImVec4 color; const char* tip; };
-        const Row rows[] = {
-            { "Familiar", &s.witch.owl, net.hostWitch.owl, ImVec4(0.75f, 0.75f, 0.75f, 1.0f),
-              "Her familiar's attack (Holy damage)." },
-            { "Regen", &s.witch.regen, net.hostWitch.regen, WS_COLORS[WS_HEAL],
-              "How much her Regen heals per tick. The game's amount is 3% of max HP every 2 seconds.\n"
-              "Only the Witch's Regen; the Oracle's stays as it is." },
-        };
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < n; i++) {
             const Row& r = rows[i];
+            bool dp = r.kind == R_START;  // an amount of DP, not a multiplier
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(r.name);
             ImGui::TableNextColumn();
             char fmt[32];
-            if (hostRules) sprintf_s(fmt, "x%%.2f  (x%.2f)", r.host);
-            else strcpy_s(fmt, "x%.2f");
+            if (hostRules) sprintf_s(fmt, dp ? "%%.1f DP  (%.1f DP)" : "x%%.2f  (x%.2f)", r.host);
+            else strcpy_s(fmt, dp ? "%.1f DP" : "x%.2f");
             ImGui::PushStyleColor(ImGuiCol_FrameBg, Shade(r.color, 0.22f));
             ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, Shade(r.color, 0.32f));
             ImGui::PushStyleColor(ImGuiCol_FrameBgActive, Shade(r.color, 0.40f));
@@ -314,24 +311,61 @@ static void DrawWitchTab()
             ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, r.color);
             ImGui::PushID(i);
             ImGui::SetNextItemWidth(-FLT_MIN);
-            if (ImGui::SliderFloat("##v", r.v, 0.0f, 4.0f, fmt)) changed = true;
+            if (ImGui::SliderFloat("##v", r.v, 0.0f, dp ? 5.0f : 4.0f, fmt)) changed = true;
             if (ImGui::IsItemDeactivatedAfterEdit()) commit = true;
             if (ImGui::IsItemHovered()) {
-                if (i == 1) {
+                char now[96] = "";
+                if (*r.v == 1.0f) {
+                    // the tip already gives the default
+                } else if (r.kind == R_REGEN) {
                     // Same rounding and limits as the Regen hook: power 30 = 3%, capped at 21%.
                     int power = (int)lround(30.0 * *r.v);
-                    if (power < 1) power = 1;
-                    if (power > 210) power = 210;
-                    ImGui::SetTooltip("%s\nAt x%.2f: %.1f%% of max HP every 2 seconds.\nCtrl+click to type a value.",
-                                      r.tip, *r.v, power / 10.0);
-                } else {
-                    ImGui::SetTooltip("%s\nCtrl+click to type a value.", r.tip);
+                    power = power < 1 ? 1 : power > 210 ? 210 : power;
+                    sprintf_s(now, "At x%.2f: %.1f%% of max HP every 2 seconds.\n", *r.v, power / 10.0);
+                } else if (r.kind == R_DRAIN) {
+                    sprintf_s(now, "At x%.2f: %.2f DP a second.\n", *r.v, 0.6 * *r.v);
+                } else if (r.kind == R_CAST) {
+                    sprintf_s(now, "At x%.2f: %.2f DP, less when the spell matches her contract.\n", *r.v, 2.0 * *r.v);
                 }
+                ImGui::SetTooltip("%s\n%sCtrl+click to type a value.", r.tip, now);
             }
             ImGui::PopID();
             ImGui::PopStyleColor(5);
         }
         ImGui::EndTable();
+    };
+    const ImVec4 surgeColor(0.30f, 0.80f, 0.75f, 1.0f);
+    const Row more[] = {
+        { "Familiar", &s.witch.owl, net.hostWitch.owl, ImVec4(0.75f, 0.75f, 0.75f, 1.0f), R_PLAIN,
+          "Her familiar's attack (Holy damage)." },
+        { "Regen", &s.witch.regen, net.hostWitch.regen, WS_COLORS[WS_HEAL], R_REGEN,
+          "How much her Regen heals per tick. The default amount is 3% of max HP every 2 seconds." },
+    };
+    drawRows("witchmore", more, 2);
+
+    ImGui::Spacing();
+    ImGui::TextColored(surgeColor, "Dragon Surge and DP");
+    const Row surge[] = {
+        { "Start", &s.witch.surgeStart, net.hostWitch.surgeStart, surgeColor, R_START,
+          "DP taken when she starts Dragon Surge. The default amount is 0 DP.\n"
+          "She needs 1 DP more than this to start." },
+        { "Drain", &s.witch.surgeDrain, net.hostWitch.surgeDrain, surgeColor, R_DRAIN,
+          "How fast Dragon Surge drains her DP. The default amount is 0.6 DP a second." },
+        { "Cast", &s.witch.surgeCast, net.hostWitch.surgeCast, surgeColor, R_CAST,
+          "How much DP each spell costs during Dragon Surge. The default amount is 2 DP,\n"
+          "or 1.4 DP for most spells that match her contract." },
+        { "DP gain", &s.witch.dpGain, net.hostWitch.dpGain, surgeColor, R_PLAIN,
+          "How much DP she gains, from fighting and over time." },
+    };
+    drawRows("witchsurge", surge, 4);
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    if (ResetButton("Reset all Witch values",
+                    "Set every Witch spell, her familiar, Regen, Dragon Surge and DP gain back to the default values?")) {
+        s.witch = WitchVanilla();
+        changed = commit = true;
     }
     if (changed || commit) SettingsSet(s, commit);
 }

@@ -1,0 +1,24 @@
+# Cases for the log scrub, one per line: input => expected. Checked at build time by
+# tools/test_logscrub.bat (loader and code mods: codemods/common/logscrub.h) and by the Mod
+# Manager's --test-scrub (manager/src/Core.cs, run by manager/build.bat). Lines starting with #
+# are comments. No expected text may hold a folder path, a Windows user name or a Steam account
+# number.
+loader: started Rebalance 1.4 (Rebalance.dll) => loader: started Rebalance 1.4 (Rebalance.dll)
+wrote default C:\Steam\steamapps\common\Dragon Marked For Death\mods\QuickSpells\mod.ini => wrote default <path>\mod.ini
+installed X from C:\Users\Alex Smith\Downloads\My Mod.zip => installed X from <path>\My Mod.zip
+installed X from c:/users/alex/Downloads/mod.zip => installed X from <path>\mod.zip
+game C:\Users\Alex => game <path>\<user>
+save D:\Games\Steam\userdata\12345678\1149440\local\SystemData.bin => save <path>\SystemData.bin
+folder \\nas\share\games\dmfd: ok => folder <path>\dmfd: ok
+relative \Users\Alex\AppData\x => relative \Users\<user>\AppData\x
+Steam userdata\12345678\1149440 => Steam userdata\<id>\1149440
+mod list from https://example.com/dmfd/mods.json => mod list from https://example.com/dmfd/mods.json
+time 12:34:56 at 0x7a8680, exe 0x400000 => time 12:34:56 at 0x7a8680, exe 0x400000
+DataMod: serving DataHash\abc.bin => DataMod: serving DataHash\abc.bin
+loader: ERROR My Mod: mods\MyMod\MyMod.dll is missing => loader: ERROR My Mod: mods\MyMod\MyMod.dll is missing
+"C:\Program Files (x86)\Steam\steam.exe" -applaunch => "<path>\steam.exe" -applaunch
+moved to E:\Old; done => moved to <path>\Old; done
+at Core.Save() in C:\build\manager\src\Core.cs:line 42 => at Core.Save() in <path>\Core.cs:line 42
+two C:\a\b.txt, D:\c\d.txt => two <path>\b.txt, <path>\d.txt
+drive root C:\ => drive root <path>\
+abc:\not a drive => abc:\not a drive

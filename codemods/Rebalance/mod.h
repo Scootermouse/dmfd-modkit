@@ -21,7 +21,15 @@ extern const char* const CLASS_KEYS[CLS_COUNT];   // ini names
 // WS_HEAL scales how much her Heal spell heals (not damage).
 enum { WS_PLAIN, WS_FIRE, WS_ICE, WS_THUNDER, WS_WIND, WS_HEAL, WS_COUNT, WS_OWL = WS_COUNT };
 enum { WM_COUNT = 3, WL_COUNT = 3 };
-struct WitchBal { float f[WS_COUNT][WM_COUNT][WL_COUNT]; float owl; float regen; };  // regen = Regen's healing per tick
+struct WitchBal {
+    float f[WS_COUNT][WM_COUNT][WL_COUNT];
+    float owl;
+    float regen;       // Regen's healing per tick
+    float surgeStart;  // Dragon Surge: DP taken when it starts (the game takes none)
+    float surgeDrain;  // ... x its DP drain
+    float surgeCast;   // ... x the DP each spell costs during it
+    float dpGain;      // x every DP gain
+};
 extern const char* const WS_NAMES[WS_COUNT];  // Plain, Fire, Ice, Thunder, Wind, Heal
 extern const char* const WS_KEYS[WS_COUNT];
 extern const char* const WM_NAMES[WM_COUNT];  // Basic, Condense, Homing
@@ -53,6 +61,8 @@ extern volatile int32_t g_classFix[2][2][CLS_COUNT];  // [co-op/solo][dealt/take
 extern volatile int32_t g_witchFix[2][WS_COUNT][WM_COUNT][WL_COUNT];  // [co-op/solo]..., 16.16
 extern volatile int32_t g_owlFix[2];
 extern volatile int32_t g_regenFix[2];
+extern volatile int32_t g_surgeStart[2];  // DP units (100000 = 1 DP)
+extern volatile int32_t g_surgeDrainFix[2], g_surgeCastFix[2], g_dpGainFix[2];
 // The game's own per-hit multiplier for a Witch spell (from its tables), or 0 if unknown.
 float WitchGameMul(int spell, int mode, int level);
 extern volatile LONG g_dropsDirty;  // set when rare drop values may have changed
@@ -69,7 +79,7 @@ bool PatchGame();         // verify and install all hooks; false (and nothing ch
 void ApplyDrops(bool solo);
 void ApplyHeals(bool solo);  // write the Heal rows into the game's heal table
 void ApplyHeals(bool solo);  // write the Heal rows into the game's heal table
-bool WitchHooksInit();   // Regen strength hook
+bool WitchHooksInit();   // Regen strength and Dragon Surge costs
 void HealLogInit();      // (unused)
 void HealWatchPoll();    // test builds: log what heals the Witch (mod thread)  // rewrite rare chances for the given profile
 extern volatile LONG g_lastSolo;  // last solo state seen by a hook (-1 = none yet)

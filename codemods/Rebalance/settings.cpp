@@ -30,6 +30,8 @@ const char* const WL_KEYS[WL_COUNT] = { "lv1", "lv2", "lv3" };
 volatile int32_t g_witchFix[2][WS_COUNT][WM_COUNT][WL_COUNT];
 volatile int32_t g_owlFix[2];
 volatile int32_t g_regenFix[2];
+volatile int32_t g_surgeStart[2];
+volatile int32_t g_surgeDrainFix[2], g_surgeCastFix[2], g_dpGainFix[2];
 
 WitchBal WitchVanilla()
 {
@@ -37,6 +39,8 @@ WitchBal WitchVanilla()
     for (auto& a : w.f) for (auto& b : a) for (float& v : b) v = 1.0f;
     w.owl = 1.0f;
     w.regen = 1.0f;
+    w.surgeStart = 0.0f;
+    w.surgeDrain = w.surgeCast = w.dpGain = 1.0f;
     return w;
 }
 
@@ -96,7 +100,9 @@ static const char DEFAULT_INI[] =
     "; Witch spells, on top of witch_dealt: <spell>_<type>_<level>, e.g. thunder_homing_lv2=1.5.\n"
     "; spell = plain, fire, ice, thunder, wind, or heal (how much Heal heals);\n"
     "; type = basic, condense, homing; level = lv1, lv2, lv3. familiar = her familiar;\n"
-    "; regen = how much her Regen heals per tick.\n"
+    "; regen = how much her Regen heals per tick; dp_gain = how much DP she gains.\n"
+    "; Dragon Surge: surge_start = DP taken when it starts (0 in the game), surge_drain and\n"
+    "; surge_cast = multipliers for its DP drain and for the DP each spell costs during it.\n"
     "; Used solo and when you host; in co-op the host's apply.\n"
     "[witch]\n";
 
@@ -166,6 +172,12 @@ static void LogSettings(const Settings& s)
                 if (s.witch.f[sp][m][l] != 1.0f || s.witchCoop.f[sp][m][l] != 1.0f)
                     Log("  witch %s %s %s: %.2f  coop %.2f", WS_NAMES[sp], WM_NAMES[m], WL_NAMES[l], s.witch.f[sp][m][l],
                         s.witchCoop.f[sp][m][l]);
+    const WitchBal& a = s.witch; const WitchBal& b = s.witchCoop;
+    if (a.surgeStart != 0.0f || a.surgeDrain != 1.0f || a.surgeCast != 1.0f || b.surgeStart != 0.0f ||
+        b.surgeDrain != 1.0f || b.surgeCast != 1.0f)
+        Log("  witch surge: start %.2f DP drain %.2f cast %.2f  coop %.2f DP %.2f %.2f", a.surgeStart, a.surgeDrain,
+            a.surgeCast, b.surgeStart, b.surgeDrain, b.surgeCast);
+    if (a.dpGain != 1.0f || b.dpGain != 1.0f) Log("  witch DP gain: %.2f  coop %.2f", a.dpGain, b.dpGain);
     if (s.witch.regen != 1.0f || s.witchCoop.regen != 1.0f) Log("  witch regen: %.2f  coop %.2f", s.witch.regen, s.witchCoop.regen);
     if (s.witch.owl != 1.0f || s.witchCoop.owl != 1.0f) Log("  witch familiar: %.2f  coop %.2f", s.witch.owl, s.witchCoop.owl);
 }
@@ -203,6 +215,13 @@ void SettingsSet(const Settings& in, bool save)
     g_owlFix[1] = (int32_t)lround(s.witch.owl * 65536.0);
     g_regenFix[0] = (int32_t)lround(s.witchCoop.regen * 65536.0);
     g_regenFix[1] = (int32_t)lround(s.witch.regen * 65536.0);
+    for (int solo = 0; solo < 2; solo++) {
+        const WitchBal& w = solo ? s.witch : s.witchCoop;
+        g_surgeStart[solo] = (int32_t)lround(w.surgeStart * 100000.0);
+        g_surgeDrainFix[solo] = (int32_t)lround(w.surgeDrain * 65536.0);
+        g_surgeCastFix[solo] = (int32_t)lround(w.surgeCast * 65536.0);
+        g_dpGainFix[solo] = (int32_t)lround(w.dpGain * 65536.0);
+    }
     g_dropsDirty = 1;
     g_unlockClasses = s.unlockClasses;
     if (save) {
@@ -228,6 +247,10 @@ void SettingsSet(const Settings& in, bool save)
                 }
         WriteF("witch", "familiar", s.witch.owl);
         WriteF("witch", "regen", s.witch.regen);
+        WriteF("witch", "surge_start", s.witch.surgeStart);
+        WriteF("witch", "surge_drain", s.witch.surgeDrain);
+        WriteF("witch", "surge_cast", s.witch.surgeCast);
+        WriteF("witch", "dp_gain", s.witch.dpGain);
         WritePrivateProfileStringA(nullptr, nullptr, nullptr, g_path);  // flush the profile cache
         FileTime(&g_mtime);  // our own write, not an outside edit
     }
@@ -269,6 +292,10 @@ static void Load()
             }
     s.witch.owl = ReadF("witch", "familiar", 1.0f);
     s.witch.regen = ReadF("witch", "regen", 1.0f);
+    s.witch.surgeStart = ReadF("witch", "surge_start", 0.0f);
+    s.witch.surgeDrain = ReadF("witch", "surge_drain", 1.0f);
+    s.witch.surgeCast = ReadF("witch", "surge_cast", 1.0f);
+    s.witch.dpGain = ReadF("witch", "dp_gain", 1.0f);
     bool known = !_stricmp(s.preset, "Custom");
     for (int i = 0; i < PRESET_COUNT; i++) known |= !_stricmp(PRESET_NAMES[i], s.preset);
     if (!known) Log("unknown preset '%s', using Custom values", s.preset);
@@ -285,13 +312,13 @@ void SettingsInit(const char* dir)
         char old[MAX_PATH];
         sprintf_s(old, "%s\\dmfd_mod.ini", GameDir());
         if (GetFileAttributesA(old) != INVALID_FILE_ATTRIBUTES && CopyFileA(old, g_path, TRUE)) {
-            Log("settings carried over from %s", old);
+            Log("settings carried over from the game folder's dmfd_mod.ini");
         } else {
             FILE* f;
             if (!fopen_s(&f, g_path, "w")) {
                 fputs(DEFAULT_INI, f);
                 fclose(f);
-                Log("wrote default %s", g_path);
+                Log("wrote default %s", strrchr(g_path, '\\') ? strrchr(g_path, '\\') + 1 : g_path);
             }
         }
     }

@@ -119,7 +119,7 @@ static void CreateIni()
             }
             WritePrivateProfileSectionA("quickspell", sec, g_path);
             WritePrivateProfileStringA(nullptr, nullptr, nullptr, g_path);
-            Log("settings carried over from %s", old);
+            Log("settings carried over from the game folder's %s", old + strlen(GameDir()) + 1);
             return;
         }
     }
@@ -127,7 +127,7 @@ static void CreateIni()
     if (!fopen_s(&f, g_path, "w")) {
         fputs(DEFAULT_INI, f);
         fclose(f);
-        Log("wrote default %s", g_path);
+        Log("wrote default %s", strrchr(g_path, '\\') ? strrchr(g_path, '\\') + 1 : g_path);
     }
 }
 

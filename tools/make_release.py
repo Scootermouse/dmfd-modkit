@@ -28,7 +28,7 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CODE_MODS = ["Rebalance", "QuickSpells", "SkipQuit", "HolyUp"]
+CODE_MODS = ["Rebalance", "QuickSpells", "SkipQuit", "HolyUp", "CoopDiag"]
 # code mods for modders: their own zips on the mod list, not in the player kit
 EXTRA_MODS = ["EffectTweaks"]
 # where a release's files are downloaded from (GitHub: the files attached to release v<version>)
@@ -50,6 +50,8 @@ def main(packages):
     for name in CODE_MODS:
         files["mods/%s/%s.dll" % (name, name)] = os.path.join(ROOT, "build", "mods", name, name + ".dll")
         files["mods/%s/mod.ini" % name] = os.path.join(ROOT, "codemods", name, "mod.ini")
+        if os.path.isfile(os.path.join(ROOT, "codemods", name, "README.txt")):  # a mod's own instructions
+            files["mods/%s/README.txt" % name] = os.path.join(ROOT, "codemods", name, "README.txt")
     for pkg in packages:
         folder = os.path.basename(os.path.normpath(pkg))
         for dirpath, _, names in os.walk(pkg):
@@ -127,6 +129,7 @@ LISTING = {
     "SkipQuit": {"tags": ["quality of life"]},
     "HolyUp": {"tags": ["gameplay", "classes"]},
     "EffectTweaks": {"tags": ["modding tools"]},
+    "CoopDiag": {"tags": ["online", "diagnostics"]},
 }
 
 
@@ -185,7 +188,7 @@ def mod_list(entries):
 
 
 DEV_TOOLS = {"gen_winmm_proxy.py", "re_gen_class_sites.py", "make_fresh_templates.py", "make_release.py",
-             "test_combiner.py", "compare_datamod.py", "make_test_classes.py"}  # for working on the kit itself, not for modders
+             "test_combiner.py", "compare_datamod.py", "make_test_classes.py", "gen_msgnames.py"}  # for working on the kit itself, not for modders
 
 
 def tools_zip():

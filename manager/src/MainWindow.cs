@@ -17,7 +17,7 @@ namespace DmfdManager
 {
     partial class MainWindow : Window
     {
-        public const string Version = "0.12";
+        public const string Version = "0.13";
         readonly Grid root = new Grid();
         readonly StackPanel nav = new StackPanel();
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -1230,7 +1230,7 @@ namespace DmfdManager
             if (Directory.Exists(Paths.Mods)) Directory.Move(Paths.Mods, Path.Combine(dst, "mods"));
             string dm = Path.Combine(Paths.Game, "DataMod");
             if (Directory.Exists(dm)) Directory.Move(dm, Path.Combine(dst, "DataMod"));
-            Log.Write("reset modding: moved the loader, mods and DataMod to " + dst);
+            Log.Write("reset modding: moved the loader, mods and DataMod to the ModManager folder");
             Notice.Show("The game is vanilla again. Everything that was taken out is in the ModManager folder.");
             Show("settings");
         }
@@ -1393,7 +1393,8 @@ namespace DmfdManager
             int snapW = 1440, snapH = 920;
             for (int i = 0; i < args.Length; i++)
             {
-                if (args[i] == "--game" && i + 1 < args.Length) game = args[++i];
+                if (args[i] == "--test-scrub" && i + 2 < args.Length) return Privacy.Test(args[i + 1], args[i + 2]);  // build check, touches nothing else
+                else if (args[i] == "--game" && i + 1 < args.Length) game = args[++i];
                 else if (args[i] == "--saves" && i + 1 < args.Length) saves = args[++i];
                 else if (args[i] == "--no-steam-art") Paths.NoSteamArt = true;
                 else if (args[i] == "--hero" && i + 1 < args.Length) Paths.HeroOverride = args[++i];
@@ -1408,10 +1409,16 @@ namespace DmfdManager
                 else if (args[i] == "--list-install" && i + 1 < args.Length) { cmd = "listinstall"; cmdArg = args[++i]; }
                 else if (args[i] == "--install" && i + 1 < args.Length) { cmd = "install"; cmdArg = args[++i]; }
                 else if (args[i] == "--tools-setup" && i + 1 < args.Length) { cmd = "tools"; cmdArg = args[++i]; }
+                else if (args[i] == "--report") cmd = "report";
             }
             Paths.Find(game, saves);
             Log.Write("manager " + MainWindow.Version + " started; game " + (Paths.GameOk ? Paths.Game : "not found"));
-            // testing without the window: --combine, --install <zip or folder> (results in manager.log)
+            // testing without the window: --combine, --install <zip or folder>, --report (results in manager.log)
+            if (cmd == "report")
+            {
+                try { Log.Write("test report: " + Path.GetFileName(Log.Report())); return 0; }
+                catch (Exception e) { Log.Write("test report: " + e); return 1; }
+            }
             if (cmd == "combine")
             {
                 List<string> ov;

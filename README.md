@@ -23,6 +23,9 @@ the game's own files.
   - **Skip Quit Confirmation**: quitting from the menu skips the "are you sure?" box.
   - **Empress Piety Down**: an example code mod. The Empress's Holy shots mark enemies; each stack lowers their
     PIE (with the game's own PIE-down badge) and raises the Holy damage they take from the party.
+  - **Co-op Diagnostics** (beta): records how enemies and bosses stay in sync online (messages,
+    boss HP and who controls each boss, frame times) so co-op problems can be measured. Changes
+    nothing in the game; only you need it. In game: Insert → Co-op Diagnostics → Save report.
 
 **For modders** (the modding tools: Mod Manager → Build a mod → Get the modding tools; they bring
 their own Python)
@@ -80,7 +83,7 @@ The background art is the game's own, read by the Manager from your Steam librar
 ## Report a problem
 
 1. Close the game, then open **DMFD Mod Manager.exe** → **Log** → **Report a problem**. It makes one
-   zip (`ModManager\reports\dmfd_report <date>.zip`) with the game's and the mods' logs and your
+   zip (`ModManager\reports\dmfd_report <number>.zip`) with the game's and the mods' logs and your
    mod list, and opens the folder. The logs are rewritten each time the game starts, so do this
    **before** launching again.
 2. Open a new issue on the [Issues page](https://github.com/Scootermouse/dmfd-modkit/issues)
@@ -88,9 +91,9 @@ The background art is the game's own, read by the Manager from your Steam librar
    - what you did and what happened (and what you expected);
    - solo or online, and which class;
    - whether it happens again if you repeat it.
-3. Drag the report zip into the issue. The logs hold no saves, but they do contain your Windows
-   folder paths (which can include your Windows user name); open the zip and look first if that
-   matters to you.
+3. Drag the report zip into the issue. Since 0.13 the logs hold no saves, folder paths, Windows
+   user names, Steam account ids, other players' names or clock times (each log says so near its
+   top), so they're safe to post. Open the zip if you'd like to check.
 
 A crash right when you close the game with Alt+F4 is normal and shows as a `CRASH` line at the
 end of `dmfd_content.log`; you don't need to report that one.

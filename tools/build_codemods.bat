@@ -9,6 +9,7 @@ for %%I in ("%~dp0..") do set "ROOT=%%~fI\"
 rem The game folder for "install": set DMFD_GAME to it, or Steam's default folder is used.
 if defined DMFD_GAME (set "GAME=%DMFD_GAME%") else set "GAME=C:\Program Files (x86)\Steam\steamapps\common\Dragon Marked For Death"
 call "C:\Program Files (x86)\Microsoft Visual Studio\2019\BuildTools\VC\Auxiliary\Build\vcvars32.bat" 10.0.19041.0 >nul || exit /b 1
+call "%ROOT%tools\test_logscrub.bat" || exit /b 1
 set MH=%ROOT%third_party\minhook\src
 set IG=%ROOT%third_party\imgui
 set CM=%ROOT%codemods
@@ -22,6 +23,7 @@ call :build QuickSpells "%CM%\QuickSpells\main.cpp" "%CM%\QuickSpells\quickspell
 call :build SkipQuit "%CM%\SkipQuit\main.cpp" || exit /b 1
 call :build HolyUp "%CM%\HolyUp\main.cpp" || exit /b 1
 call :build EffectTweaks "%CM%\EffectTweaks\main.cpp" || exit /b 1
+call :build CoopDiag "%CM%\CoopDiag\main.cpp" || exit /b 1
 exit /b 0
 
 rem :build <folder> <sources...>

@@ -41,6 +41,7 @@ CLASSES = ["empress", "warrior", "shinobi", "witch", "oracle", "bandit"]  # equi
 # book's MAGIC_UP_ELEMENT effect.
 ELEMENTS = ["none", "wind", "fire", "poison", "thunder", "ice"]
 ELEMENT_OFS = 0x72
+LEVEL_OFS = 0x73  # level needed to equip it (Akashic Records 55, +3 100)
 CATEGORY = {0: "dagger", 1: "sword", 2: "axe", 3: "greatsword", 4: "kunai", 5: "shuriken",
             6: "book", 7: "crystal", 8: "accessory", 9: "consumable/material", 10: "other"}
 
@@ -85,6 +86,7 @@ def load_items(exe_path=EXE):
             "unlock": struct.unpack_from("<h", r, 0x7E)[0],
             "equip": struct.unpack_from("<H", r, 0x48)[0],
             "element": r[ELEMENT_OFS],
+            "level": r[LEVEL_OFS],
             # weapons: sprite file, palette file (strings) and color (palette number)
             "sprite": cstr(struct.unpack_from("<I", r, 0x18)[0]) if struct.unpack_from("<I", r, 0x18)[0] else "",
             "sprite_palette": cstr(struct.unpack_from("<I", r, 0x1C)[0]) if struct.unpack_from("<I", r, 0x1C)[0] else "",

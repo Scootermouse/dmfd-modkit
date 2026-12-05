@@ -17,4 +17,8 @@ if not exist "%HERE%build" mkdir "%HERE%build"
   /win32icon:"%HERE%art\icon.ico" /resource:"%HERE%art\icon.ico",icon.ico ^
   "%HERE%src\*.cs" || exit /b 1
 echo Built manager\build\DMFD Mod Manager.exe
+rem Log scrub check (no folder paths in logs or problem reports): same cases as the loader's.
+start "" /wait "%HERE%build\DMFD Mod Manager.exe" --test-scrub "%HERE%..\tools\logscrub_cases.txt" "%HERE%build\test_logscrub.txt"
+if errorlevel 1 (type "%HERE%build\test_logscrub.txt" & echo Log scrub test failed & exit /b 1)
+type "%HERE%build\test_logscrub.txt"
 if /i "%1"=="install" copy /y "%HERE%build\DMFD Mod Manager.exe" "%GAME%\DMFD Mod Manager.exe" >nul && echo Installed to the game folder.

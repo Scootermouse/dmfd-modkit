@@ -2323,32 +2323,6 @@ static uint8_t __fastcall h_barStep(void* scene, void* edx, void* a1, void* fram
     return ret;
 }
 
-// Diagnostics: the bar lobby's member rows (0xA97110: thiscall(hud, member), ret 4). Each
-// row keeps a copy of the member's record at hud+0x4C8+0x3E8*member: +0xD bit 0 present,
-// +8 class, +0x5C name. Logged when a row changes (a guest's name went blank online).
-static const uint32_t LOBBY_ROW = 0xA97110;
-using LobbyRowFn = void(__fastcall*)(void*, void*, int);
-static LobbyRowFn o_lobbyRow;
-static void __fastcall h_lobbyRow(void* hud, void* edx, int m)
-{
-    __try {
-        static uint8_t seen[4][0x60];
-        if (m >= 0 && m < 4) {
-            const uint8_t* row = (const uint8_t*)hud + 0x4C8 + 0x3E8 * m;
-            uint8_t now[0x60];
-            memcpy(now, row, 0x10);
-            memcpy(now + 0x10, row + 0x5C, 0x40);
-            if (memcmp(now, seen[m], 0x50)) {
-                memcpy(seen[m], now, 0x50);
-                char hex[3 * 24 + 1] = "";
-                for (int i = 0; i < 24; i++) sprintf_s(hex + 3 * i, 4, "%02X ", row[0x5C + i]);
-                Log("lobby row %d: present %d class %d name bytes %s", m, row[0xD] & 1, row[8], hex);
-            }
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
-    o_lobbyRow(hud, edx, m);
-}
-
 // Save file location (from the game's own open), and the testing redirect.
 static HANDLE WINAPI h_cfw(LPCWSTR name, DWORD acc, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD fl, HANDLE t)
 {
@@ -2399,8 +2373,7 @@ static bool PageHooks()
            HookAt(PORTRAIT, (void*)h_portrait, (void**)&o_portrait) && CodeAt(BIG_FACE, "64a12c000000") &&
            HookAt(BIG_FACE, (void*)h_bigFace, (void**)&o_bigFace) &&
            HookAt(0xAB92A0, h_boxBuild, (void**)&o_boxBuild) && HookAt(MAKE_SPRITE, h_makeSprite, (void**)&o_makeSprite) &&
-           CodeAt(BAR_STEP, "558bec6aff68") && HookAt(BAR_STEP, h_barStep, (void**)&o_barStep) &&
-           CodeAt(LOBBY_ROW, "558bec6aff68") && HookAt(LOBBY_ROW, h_lobbyRow, (void**)&o_lobbyRow);
+           CodeAt(BAR_STEP, "558bec6aff68") && HookAt(BAR_STEP, h_barStep, (void**)&o_barStep);
 }
 
 // ---- class list ----

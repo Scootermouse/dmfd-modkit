@@ -13,7 +13,7 @@
 //   If the room's data can't be had before joining (an invite, say), the same check
 //   runs right after entering and the notice says to leave.
 // - Party members: each player's record (4 x 0x3E0 bytes, class at +8, name at
-//   +0x5C) arrives through 0xC93060(index, source). We log them, and note which
+//   +0x5C) arrives through 0xC93060(index, source). We log their classes (never names), and note which
 //   of the six base classes other players are using, so the content mod's
 //   slot redirect (a slot's class drawn as the extra class in it) leaves those
 //   players' look alone.
@@ -286,15 +286,11 @@ static void __fastcall h_memberSet(void* data, void* edx, int index, const uint8
     __try {
         if (index >= 0 && index < 4 && data) {
             const uint8_t* rec = (const uint8_t*)data + 0x4478 + 0x3E0 * index;
-            int cls = rec[8];
-            char name[33];
-            memcpy(name, rec + 0x5C, 32);
-            name[32] = 0;
+            int cls = rec[8];  // (the record's name at +0x5C stays out of the log: it's another player's)
             if (InterlockedExchange(&g_memberClass[index], cls) != cls)
-                Log("net: party member %d is class %d%s (%s)", index, cls,
+                Log("net: party member %d is class %d%s", index, cls,
                     cls >= 6 ? (ClassDefined(cls) ? ", an extra class" : ", an extra class NOT in this content")
-                             : "",
-                    name);
+                             : "");
             UpdateRemote();
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {

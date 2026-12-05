@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.13 (2026-12-05): co-op beta, logs safe to share, Witch Dragon Surge
+
+A beta for testing online play. Online, everyone in a room needs Rebalance 0.19 (0.12 players have
+0.18; the game says what differs when joining).
+
+- **New: Co-op Diagnostics 0.3 (beta).** Records how enemies and bosses stay in sync online:
+  network messages per second by type, every change to a boss's HP and whether it came from a hit
+  on your PC or a message from another player's, who controls each boss, and frame times. It
+  changes nothing in the game and only you need it. In game: Insert → Co-op Diagnostics → Save
+  report. A first two-player test found the boss's HP stayed equal on both PCs; this beta is to
+  find where it doesn't (more players, worse connections, False God of the Abyss).
+- **Logs are safe to share.** The loader's, the mods' and the Mod Manager's logs no longer hold
+  folder paths, Windows user names, Steam account ids, other players' names or clock times (lines
+  are stamped with the time since the game started). Each log says so near its top. The problem
+  report cleans logs from older versions too, is numbered instead of dated, and its tooltip says
+  what's taken out.
+- **Rebalance 0.19:** the Witch tab gets **Dragon Surge** settings (DP taken when she starts it,
+  how fast it drains, DP per spell during it) and **DP gain**. Online, the host's values are used.
+- **Modders:** `items.csv` has a `level` column: the level needed to equip an item (0-255).
+  `all_items.csv` lists each item's.
+- Builds check the log cleaning against `tools/logscrub_cases.txt` and stop if it misses.
+
 ## 0.12 (2026-12-01): Quick Spells and Empress Piety Down online
 
 For players. Online, everyone in a room needs the same versions of Rebalance and Empress Piety Down

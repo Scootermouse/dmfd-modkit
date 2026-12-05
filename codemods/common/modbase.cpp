@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <share.h>
 #include <vector>
+#include "logscrub.h"
 #include "MinHook.h"
 #include "imgui.h"
 
@@ -18,13 +19,16 @@ void Log(const char* fmt, ...)
 {
     if (!g_log) return;
     EnterCriticalSection(&g_logLock);
-    SYSTEMTIME t;
-    GetLocalTime(&t);
-    fprintf(g_log, "%02d:%02d:%02d ", t.wHour, t.wMinute, t.wSecond);
+    char stamp[24];
+    logscrub::SessionStamp(stamp, sizeof stamp);  // time since the game started, not the clock
+    fprintf(g_log, "%s ", stamp);
+    char line[2048];
     va_list a;
     va_start(a, fmt);
-    vfprintf(g_log, fmt, a);
+    vsnprintf(line, sizeof line, fmt, a);
     va_end(a);
+    line[sizeof line - 1] = 0;
+    fputs(logscrub::Scrub(line).c_str(), g_log);  // no folder paths in logs: players share them
     fputc('\n', g_log);
     fflush(g_log);
     LeaveCriticalSection(&g_logLock);
@@ -169,6 +173,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID)
         sprintf_s(path, "%s\\mod.log", g_modDir);
         g_log = _fsopen(path, "w", _SH_DENYWR);  // the manager can read it while the game runs
         Log("%s %s loaded, game base %p", MOD_NAME_STR, MOD_VERSION_STR, GetModuleHandleA(nullptr));
+        Log("This log holds no player names, account ids, folder paths or clock times, so it can be shared.");
         MH_STATUS st = MH_Initialize();
         if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) Log("MinHook: %s", MH_StatusToString(st));
         ModMain();

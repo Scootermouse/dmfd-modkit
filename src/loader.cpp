@@ -149,7 +149,7 @@ void LoadCodeMods()
             Log("loader: %s %s (data only)", m.name.c_str(), m.version.c_str());
             rec.state = "data only";
         } else if (GetFileAttributesA((dir + "\\" + m.dll).c_str()) == INVALID_FILE_ATTRIBUTES) {
-            Log("loader: ERROR %s: %s\\%s is missing", m.name.c_str(), dir.c_str(), m.dll.c_str());
+            Log("loader: ERROR %s: mods\\%s\\%s is missing", m.name.c_str(), folder.c_str(), m.dll.c_str());
             rec.state = m.dll + " is missing";
             rec.error = true;
         } else {

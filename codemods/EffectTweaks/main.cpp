@@ -35,7 +35,7 @@ struct Tweak {
 static Tweak g_tweaks[256];
 static int g_nTweaks;
 static char g_path[MAX_PATH], g_ini[MAX_PATH];
-static char g_file[96];  // the file being read, for messages ("Copen\effects.txt")
+static char g_file[96];  // the file being read, for messages ("MyMod\effects.txt")
 
 // ---- breath shot start points (0.3) ----
 // The Empress's breath shots (cPshWork04, made in 0xD63AE0) start at the player's position plus

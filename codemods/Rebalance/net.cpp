@@ -15,7 +15,7 @@
 
 static const int GAMEMODE_SHIFT = 0;  // the loader separates rooms now
 static const char MOD_KEY[] = "dmfdmod";
-static const int NET_VERSION = 3;  // 3: + the Witch spell table  // bump when the synced settings change meaning
+static const int NET_VERSION = 4;  // 3: + the Witch spell table, 4: + Dragon Surge and DP gain  // bump when the synced settings change meaning
 
 // ISteamMatchmaking009 vtable slots
 enum { MM_ADD_NUM_FILTER = 6, MM_JOIN = 14, MM_LEAVE = 15, MM_NUM_MEMBERS = 17, MM_MEMBER_BY_INDEX = 18,
@@ -69,14 +69,15 @@ static void HostPayload(char* out, int n)
         for (int m = 0; m < WM_COUNT; m++)
             for (int l = 0; l < WL_COUNT; l++)
                 len += snprintf(out + len, n - len, "|%.3f", s.witch.f[sp][m][l]);
-    snprintf(out + len, n - len, "|%.3f|%.3f", s.witch.owl, s.witch.regen);
+    snprintf(out + len, n - len, "|%.3f|%.3f|%.3f|%.3f|%.3f|%.3f", s.witch.owl, s.witch.regen, s.witch.surgeStart,
+             s.witch.surgeDrain, s.witch.surgeCast, s.witch.dpGain);
 }
 
-enum { WITCH_VALUES = WS_COUNT * WM_COUNT * WL_COUNT + 2 };
+enum { WITCH_VALUES = WS_COUNT * WM_COUNT * WL_COUNT + 6 };
 static const int PAYLOAD_MAX = 1024;
 
 // "version|taken|dealt|enemy|boss", dealt|taken per class, then the Witch table
-// (spell, type, level order), the familiar and Regen.
+// (spell, type, level order), the familiar, Regen and Dragon Surge (start, drain, cast) and DP gain.
 static bool ParsePayload(const char* p, Profile& host, ClassBal& cls, WitchBal& witch)
 {
     float v[4 + 2 * CLS_COUNT + WITCH_VALUES];
@@ -102,6 +103,10 @@ static bool ParsePayload(const char* p, Profile& host, ClassBal& cls, WitchBal& 
             for (int l = 0; l < WL_COUNT; l++) witch.f[sp][m][l] = *w++;
     witch.owl = w[0];
     witch.regen = w[1];
+    witch.surgeStart = w[2];
+    witch.surgeDrain = w[3];
+    witch.surgeCast = w[4];
+    witch.dpGain = w[5];
     return true;
 }
 

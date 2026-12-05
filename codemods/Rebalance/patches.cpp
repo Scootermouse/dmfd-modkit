@@ -181,6 +181,7 @@ float WitchGameMul(int sp, int mode, int level)
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 
+#define SURGE_LOG 0  // 1 = test builds: log the Witch's Dragon Surge and what she pays in DP
 #define WITCH_HIT_LOG 0  // 1 = test builds: log Witch hits, heals and Regen (capped)
 #if WITCH_HIT_LOG
 static void NoteWitch(uint8_t* player);
@@ -643,7 +644,57 @@ static __declspec(naked) void SpawnStub()
     }
 }
 
+// Every DP gain is multiplied by the player's "DP gain %" (+100Ch, 100 = normal): hits, the slow
+// refill and pickups read it at the four sites below. The stubs hand back the Witch's scaled
+// value and keep every other register (the game has floats in use there).
+static int __stdcall DpGainC(uint8_t* pl)
+{
+    int pct = *(int*)(pl + 0x100C);
+    int32_t fix = g_dpGainFix[ModIsSolo()];
+    if (fix == 65536 || PlayerClass(pl) != 3) return pct;
+    return (int)(((int64_t)pct * fix + 32768) >> 16);
+}
+
+#define GAIN_STUB(name, player, keep, result, after) \
+    static __declspec(naked) void name() { \
+        __asm push eax \
+        __asm push keep \
+        __asm sub esp, 128 \
+        __asm movups [esp], xmm0 \
+        __asm movups [esp + 16], xmm1 \
+        __asm movups [esp + 32], xmm2 \
+        __asm movups [esp + 48], xmm3 \
+        __asm movups [esp + 64], xmm4 \
+        __asm movups [esp + 80], xmm5 \
+        __asm movups [esp + 96], xmm6 \
+        __asm movups [esp + 112], xmm7 \
+        __asm push player \
+        __asm call DpGainC \
+        __asm mov result, eax \
+        __asm movups xmm0, [esp] \
+        __asm movups xmm1, [esp + 16] \
+        __asm movups xmm2, [esp + 32] \
+        __asm movups xmm3, [esp + 48] \
+        __asm movups xmm4, [esp + 64] \
+        __asm movups xmm5, [esp + 80] \
+        __asm movups xmm6, [esp + 96] \
+        __asm movups xmm7, [esp + 112] \
+        __asm add esp, 128 \
+        __asm pop keep \
+        __asm pop eax \
+        __asm imul result, result, after \
+        __asm ret \
+    }
+GAIN_STUB(GainRefillStub, edi, edx, ecx, 20000)  // imul ecx,[edi+100Ch],4E20h
+GAIN_STUB(GainDamageStub, ebx, edx, ecx, 1)      // mov ecx,[ebx+100Ch]
+GAIN_STUB(GainHitStub, edi, edx, ecx, 1)         // mov ecx,[edi+100Ch]
+GAIN_STUB(GainFixedStub, ecx, ecx, edx, 50000)   // imul edx,[ecx+100Ch],0C350h
+
 static const Site SITES[] = {
+    { 0xD69839, "698f0c100000204e0000", (void*)GainRefillStub },
+    { 0xD72957, "8b8b0c100000", (void*)GainDamageStub },
+    { 0xD787CC, "8b8f0c100000", (void*)GainHitStub },
+    { 0xD78870, "69910c10000050c30000", (void*)GainFixedStub },
     { 0xCC6941, "837b24017d07c7432401000000", (void*)DmgStub },
     { 0xC8FAB9, "8b8f6c440000", (void*)ExpTotalStub },
     { 0xC8FB53, "8b86083000002b87105400002b870c54000089861c3000008b870c540000"
@@ -684,6 +735,10 @@ static const struct { uint32_t va; const char* orig; } HOOKED[] = {
     { 0xC92540, "558bec518b450883f8050f87" }, { 0xC92630, "558bec83ec088b814c440000" },
     { 0xABCAE0, "558bec6aff68" },
     { 0xCC6670, "558bec8b4d08" },  // Witch Regen strength
+    { 0xD78610, "558bec568bf1" },  // DP spend (Dragon Surge)
+    { 0xD78560, "558bec568bf1" },  // DP check (Dragon Surge)
+    { 0xD23970, "558bec6aff68" },  // Dragon Surge move
+    { 0xD1C250, "558bec51568bf1" },  // may Dragon Surge start?
 #if WITCH_HIT_LOG
     { 0xCBBE10, "558bec83ec1c" },  // heal log (test builds)
     { 0xA8E320, "558bec668b4508" },  // regen log (test builds)
@@ -850,10 +905,189 @@ static __declspec(naked) int __stdcall h_regenPower(uint8_t*)
     }
 }
 
+// Dragon Surge (see the research notes, section 17): the Witch's byte +1068h = surging,
+// +1069h = the prepared spell was chanted while surging (kept after casting). DP at
+// player +70Ch, 100000 = 1 DP. The game pays DP through 0xD78610(amount, perTime) and asks
+// through 0xD78560(amount, perTime) (thiscall on the player); Surge's drain asks and pays
+// 1000 x frame time every frame from 0xD23E04 / 0xD23E1A; a cast while surging pays from
+// 0xD21DD9; the drain stops when the ask from 0xD23E04 says no. coActionDragonInput
+// (0xD23970) is the move that starts it (its state +18h is 0 on the first call), after
+// 0xD1C250 allowed it (1 DP, no spell prepared, cooldown over). Pressing it again ends Surge.
+// The wrappers keep xmm2-7: the game's functions leave them alone, so callers may rely on it.
+static const uint32_t DP_SPEND = 0xD78610, DP_CHECK = 0xD78560, SURGE_MOVE = 0xD23970, SURGE_MAY = 0xD1C250;
+using DpFn = int(__fastcall*)(uint8_t*, void*, int, int);
+static DpFn o_dpSpend, o_dpCheck, o_surgeMove;
+using SurgeMayFn = int(__fastcall*)(uint8_t*, void*);
+static SurgeMayFn o_surgeMay;
+
+// The return addresses that make a DP payment or question one of Surge's.
+enum { AT_DRAIN_ASK = 0xD23E09, AT_DRAIN_PAY = 0xD23E1F, AT_CAST_PAY = 0xD21DDE };
+
+static int SurgeAmount(uint32_t at, int amount)
+{
+    int32_t fix = at == AT_CAST_PAY ? g_surgeCastFix[ModIsSolo()]
+                  : at == AT_DRAIN_PAY || at == AT_DRAIN_ASK ? g_surgeDrainFix[ModIsSolo()] : 65536;
+    return fix == 65536 ? amount : (int)(((int64_t)amount * fix + 32768) >> 16);
+}
+
+#if SURGE_LOG
+static double Dp(const uint8_t* pl) { return *(const int*)(pl + 0x70C) / 100000.0; }
+
+static struct {
+    uint8_t* pl;           // the Witch being watched
+    bool on;               // drain running
+    int frames;            // drain payments
+    int drained;           // DP units taken by the drain
+    int casts, castPaid;   // spells paid for during this Surge
+    double startDp;
+    ULONGLONG startTick;
+} g_surge;
+
+static void SurgeEnd(const char* why)
+{
+    if (!g_surge.on) return;
+    g_surge.on = false;
+    double secs = (GetTickCount64() - g_surge.startTick) / 1000.0;
+    Log("surge: ended (%s) after %d drain frames, %.1f s | drain %.2f DP (%.0f units a frame, %.2f DP/s) | "
+        "%d casts for %.2f DP | DP %.2f -> %.2f",
+        why, g_surge.frames, secs, g_surge.drained / 100000.0,
+        g_surge.frames ? (double)g_surge.drained / g_surge.frames : 0.0,
+        secs > 0 ? g_surge.drained / 100000.0 / secs : 0.0, g_surge.casts, g_surge.castPaid / 100000.0,
+        g_surge.startDp, g_surge.pl ? Dp(g_surge.pl) : 0.0);
+}
+
+#endif
+
+static int __stdcall DpSpendC(uint8_t* pl, int amount, int perTime, uintptr_t ret)
+{
+    uint32_t at = (uint32_t)(ret - g_base + 0x400000);
+    amount = SurgeAmount(at, amount);
+#if !SURGE_LOG
+    o_dpSpend(pl, nullptr, amount, perTime);
+    return 0;
+#else
+    int before = -1;
+    bool witch = false;
+    __try {
+        witch = PlayerClass(pl) == 3;
+        if (witch) before = *(int*)(pl + 0x70C);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    o_dpSpend(pl, nullptr, amount, perTime);
+    if (!witch) return 0;
+    __try {
+        int paid = before - *(int*)(pl + 0x70C);
+        if (at == AT_DRAIN_PAY) {
+            if (!g_surge.on || g_surge.pl != pl) {
+                SurgeEnd("new drain");
+                g_surge = {};
+                g_surge.pl = pl;
+                g_surge.on = true;
+                g_surge.startDp = before / 100000.0;
+                g_surge.startTick = GetTickCount64();
+                Log("surge: drain started, DP %.2f, first payment %d units (asked %d x frame time)",
+                    before / 100000.0, paid, amount);
+            }
+            g_surge.frames++;
+            g_surge.drained += paid;
+            return 0;
+        }
+        uint32_t f4c = *(uint32_t*)(pl + 0xF4C);
+        const char* what = at == 0xD21DDE ? "cast while surging" : "other DP payment";
+        if (at == 0xD21DDE && g_surge.on) { g_surge.casts++; g_surge.castPaid += paid; }
+        static volatile LONG lines;
+        if (InterlockedIncrement(&lines) > 300) return 0;
+        Log("surge: %s from %#x: asked %d%s, paid %.2f DP (DP %.2f -> %.2f) | surging %d kept %d | "
+            "contract %d | spell +1070h %d +1074h %d +1078h %d +107Ch %d | weapon %d | DP-save flags %d%d",
+            what, at, amount, perTime ? " x frame time" : "", paid / 100000.0, before / 100000.0, Dp(pl),
+            pl[0x1068], pl[0x1069], pl[0xF5F], *(int*)(pl + 0x1070), *(int*)(pl + 0x1074),
+            *(int*)(pl + 0x1078), *(int*)(pl + 0x107C), pl[0xFFC], (f4c >> 20) & 1, (f4c >> 21) & 1);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return 0;
+#endif
+}
+
+static int __stdcall DpCheckC(uint8_t* pl, int amount, int perTime, uintptr_t ret)
+{
+    uint32_t at = (uint32_t)(ret - g_base + 0x400000);
+    int ok = o_dpCheck(pl, nullptr, SurgeAmount(at, amount), perTime) & 0xFF;
+    if (at != AT_DRAIN_ASK) return ok;
+    // With little or no drain the game's question is always answered yes: Surge must still end at
+    // 0 DP, or spells would be free from then on. (+721h = the game's own "DP is free".)
+    if (ok && !pl[0x721] && *(int*)(pl + 0x70C) <= 0) ok = 0;
+#if SURGE_LOG
+    if (!ok && g_surge.pl == pl) SurgeEnd("out of DP");
+#endif
+    return ok;
+}
+
+// Starting costs g_surgeStart on top of the 1 DP the game asks for, so there is DP left to surge on.
+static int __fastcall h_surgeMay(uint8_t* pl, void* edx)
+{
+    int ok = o_surgeMay(pl, edx) & 0xFF;
+    int cost = g_surgeStart[ModIsSolo()];
+    return ok && cost > 0 ? o_dpCheck(pl, nullptr, 100000 + cost, 0) & 0xFF : ok;
+}
+
+static int __stdcall SurgeMoveC(uint8_t* pl, int a1, int a2, uintptr_t)
+{
+    // First call of the move: take the starting cost, on the player's own machine only (vtable
+    // +1DCh, as the game does for the drain).
+    int cost = g_surgeStart[ModIsSolo()];
+    if (cost > 0 && a2 && *(int*)(a2 + 0x18) == 0) {
+        using LocalFn = int(__fastcall*)(uint8_t*, void*);
+        if ((*(LocalFn*)(*(uintptr_t*)pl + 0x1DC))(pl, nullptr) & 0xFF) o_dpSpend(pl, nullptr, cost, 0);
+    }
+#if SURGE_LOG
+    __try {
+        if (a2 && *(int*)(a2 + 0x18) == 0 && PlayerClass(pl) == 3) {
+            SurgeEnd("Surge pressed again");
+            uint32_t f4c = *(uint32_t*)(pl + 0xF4C);
+            Log("surge: Dragon Surge pressed, DP %.2f | contract %d | weapon %d | DP-save flags %d%d",
+                Dp(pl), pl[0xF5F], pl[0xFFC], (f4c >> 20) & 1, (f4c >> 21) & 1);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+#endif
+    return o_surgeMove(pl, nullptr, a1, a2);
+}
+
+// thiscall(player, a, b), ret 8 -> C(player, a, b, return address); eax kept from C.
+#define DP_WRAPPER(name, cfn) \
+    static __declspec(naked) void name() { \
+        __asm sub esp, 96 \
+        __asm movups [esp], xmm2 \
+        __asm movups [esp + 16], xmm3 \
+        __asm movups [esp + 32], xmm4 \
+        __asm movups [esp + 48], xmm5 \
+        __asm movups [esp + 64], xmm6 \
+        __asm movups [esp + 80], xmm7 \
+        __asm push dword ptr [esp + 96] \
+        __asm push dword ptr [esp + 108] \
+        __asm push dword ptr [esp + 108] \
+        __asm push ecx \
+        __asm call cfn \
+        __asm movups xmm2, [esp] \
+        __asm movups xmm3, [esp + 16] \
+        __asm movups xmm4, [esp + 32] \
+        __asm movups xmm5, [esp + 48] \
+        __asm movups xmm6, [esp + 64] \
+        __asm movups xmm7, [esp + 80] \
+        __asm add esp, 96 \
+        __asm ret 8 \
+    }
+DP_WRAPPER(h_dpSpend, DpSpendC)
+DP_WRAPPER(h_dpCheck, DpCheckC)
+DP_WRAPPER(h_surgeMove, SurgeMoveC)
+
 bool WitchHooksInit()
 {
     bool ok = HookAt(REGEN_POWER, h_regenPower, (void**)&o_regenPower);
     Log(ok ? "Witch Regen hook installed" : "Witch Regen hook failed");
+    bool surge = HookAt(DP_SPEND, (void*)h_dpSpend, (void**)&o_dpSpend) &&
+                 HookAt(DP_CHECK, (void*)h_dpCheck, (void**)&o_dpCheck) &&
+                 HookAt(SURGE_MOVE, (void*)h_surgeMove, (void**)&o_surgeMove) &&
+                 HookAt(SURGE_MAY, (void*)h_surgeMay, (void**)&o_surgeMay);
+    Log(surge ? "Dragon Surge hooks installed" : "Dragon Surge hooks failed");
+    ok = ok && surge;
     return ok;
 }
 

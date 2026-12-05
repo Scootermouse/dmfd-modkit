@@ -9,6 +9,7 @@
 #include "content.h"
 #include <cstdio>
 #include <share.h>
+#include "../codemods/common/logscrub.h"
 #include "MinHook.h"
 
 // ---- forwarding ----
@@ -50,13 +51,16 @@ void Log(const char* fmt, ...)
 {
     if (!g_log) return;
     EnterCriticalSection(&g_logLock);
-    SYSTEMTIME t;
-    GetLocalTime(&t);
-    fprintf(g_log, "%02d:%02d:%02d ", t.wHour, t.wMinute, t.wSecond);
+    char stamp[24];
+    logscrub::SessionStamp(stamp, sizeof stamp);  // time since the game started, not the clock
+    fprintf(g_log, "%s ", stamp);
+    char line[2048];
     va_list a;
     va_start(a, fmt);
-    vfprintf(g_log, fmt, a);
+    vsnprintf(line, sizeof line, fmt, a);
     va_end(a);
+    line[sizeof line - 1] = 0;
+    fputs(logscrub::Scrub(line).c_str(), g_log);  // no folder paths in logs: players share them
     fputc('\n', g_log);
     fflush(g_log);
     LeaveCriticalSection(&g_logLock);
@@ -256,6 +260,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID)
         sprintf_s(path, "%s\\dmfd_content.log", dir);
         g_log = _fsopen(path, "w", _SH_DENYWR);  // others (the manager) can read it while the game runs
         Log("dmfd content mod %s loaded, game base %p", CONTENT_VERSION, GetModuleHandleA(nullptr));
+        Log("This log holds no player names, account ids, folder paths or clock times, so it can be shared.");
         // "Launch without mods" (the Mod Manager): one start with nothing changed at all
         char once[MAX_PATH];
         sprintf_s(once, "%s\\mods\\launch_vanilla_once", dir);

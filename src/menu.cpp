@@ -63,12 +63,12 @@ static void OpenManager()
     }
     std::string exe = GameFolder() + "\\DMFD Mod Manager.exe";
     if (GetFileAttributesA(exe.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        Log("menu: no %s", exe.c_str());
+        Log("menu: no DMFD Mod Manager.exe in the game folder");
         return;
     }
     std::string quoted = "\"" + exe + "\"";
     if ((INT_PTR)ShellExecuteA(nullptr, "open", "explorer.exe", quoted.c_str(), GameFolder().c_str(), SW_SHOWNORMAL) <= 32)
-        Log("menu: could not open %s", exe.c_str());
+        Log("menu: could not open the Mod Manager");
     else
         Log("menu: opened the Mod Manager");
 }

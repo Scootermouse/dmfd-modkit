@@ -175,7 +175,7 @@ namespace DmfdManager
             { "⟳ Refresh", "Reads the folders again (for changes made outside the manager)." },
             { "Copy", "Copies the log shown below, so you can paste it into a message." },
             { "Open log file", "Opens this log in your text editor." },
-            { "Report a problem...", "Puts every log and your mod list into one .zip and shows it in Explorer, ready to send to whoever is helping you." },
+            { "Report a problem...", "Puts every log and your mod list into one .zip and shows it in Explorer, ready to send to whoever is helping you. No personal information is recorded." },
             { "Back up now", "Copies your save and the extra classes' save into a backup right now." },
             { "Open save folder", "Opens the folder with your save in Explorer." },
             { "Open backups", "Opens the folder with your save backups in Explorer." },

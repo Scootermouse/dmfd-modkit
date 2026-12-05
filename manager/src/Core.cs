@@ -691,7 +691,7 @@ namespace DmfdManager
             using (var z = ZipFile.Open(path, ZipArchiveMode.Create))
                 foreach (string f in files) z.CreateEntryFromFile(f, Path.GetFileName(f));
             foreach (var old in List().Skip(Keep)) try { old.Delete(); } catch { }
-            Log.Write("save backed up: " + name);
+            Log.Write("save backed up (" + why + ")");  // the file's name holds the date: not in the log
             return path;
         }
 
@@ -737,18 +737,130 @@ namespace DmfdManager
         }
     }
 
+    // Keeps folder paths out of logs and problem reports, which players share: a full path can show
+    // their Windows user name or Steam account number. Same rules as codemods/common/logscrub.h
+    // (the loader's and code mods' logs); both are checked against tools/logscrub_cases.txt at
+    // build time (--test-scrub here, tools/test_logscrub.bat there), so keep the three in step.
+    //  - "\Users\<name>" loses the name; "userdata\<digits>" (Steam's account folder) the number.
+    //  - Then a full path (C:\..., c:/..., \\server\...) becomes "<path>\" plus only its last part.
+    //    It runs until a character a path can't hold, so it may take text after a path with spaces.
+    static class Privacy
+    {
+        static bool IsAlnum(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+        static bool IsLetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+        static bool IsSep(char c) { return c == '\\' || c == '/'; }
+        static bool Ends(char c) { return "\"'<>|*?:;,\t\r\n\0".IndexOf(c) >= 0; }
+        static bool MatchAt(string s, int i, string word)
+        {
+            return i >= 0 && i + word.Length <= s.Length && string.Compare(s, i, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0;
+        }
+        static int PathStart(string s, int i)
+        {
+            bool fresh = i == 0 || !IsAlnum(s[i - 1]);
+            if (fresh && i + 2 < s.Length && IsLetter(s[i]) && s[i + 1] == ':' && IsSep(s[i + 2])) return 3;
+            if ((i == 0 || !IsSep(s[i - 1])) && i + 2 < s.Length && s[i] == '\\' && s[i + 1] == '\\' && IsAlnum(s[i + 2])) return 2;
+            return 0;
+        }
+        static string ScrubNames(string a)
+        {
+            var b = new StringBuilder(a.Length);
+            for (int i = 0; i < a.Length;)
+            {
+                if (IsSep(a[i]) && MatchAt(a, i + 1, "users") && i + 7 < a.Length && IsSep(a[i + 6]) &&
+                    !IsSep(a[i + 7]) && !Ends(a[i + 7]) && a[i + 7] != '<')
+                {
+                    b.Append(a, i, 7).Append("<user>");
+                    i += 7;
+                    while (i < a.Length && !IsSep(a[i]) && !Ends(a[i])) i++;
+                    continue;
+                }
+                if (MatchAt(a, i, "userdata") && (i == 0 || !IsAlnum(a[i - 1])) && i + 9 < a.Length && IsSep(a[i + 8]) &&
+                    a[i + 9] >= '0' && a[i + 9] <= '9')
+                {
+                    b.Append(a, i, 9).Append("<id>");
+                    i += 9;
+                    while (i < a.Length && a[i] >= '0' && a[i] <= '9') i++;
+                    continue;
+                }
+                b.Append(a[i++]);
+            }
+            return b.ToString();
+        }
+        public static string Scrub(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            string a = ScrubNames(s);
+            var b = new StringBuilder(a.Length);
+            for (int i = 0; i < a.Length;)
+            {
+                int n = PathStart(a, i);
+                if (n == 0) { b.Append(a[i++]); continue; }
+                int j = i + n, lastSep = i + n - 1;
+                while (j < a.Length)
+                {
+                    if (MatchAt(a, j, "<user>")) { j += 6; continue; }
+                    if (MatchAt(a, j, "<id>")) { j += 4; continue; }
+                    if (Ends(a[j])) break;
+                    if (IsSep(a[j])) lastSep = j;
+                    j++;
+                }
+                b.Append("<path>\\");
+                i = lastSep + 1;
+            }
+            return b.ToString();
+        }
+
+        // --test-scrub <cases file> <result file>: each case line is "input => expected" (# starts
+        // a comment). Writes the failures and a count to the result file; returns the failure count.
+        public static int Test(string casesFile, string resultFile)
+        {
+            int fails = 0, n = 0;
+            var res = new StringBuilder();
+            foreach (string raw in File.ReadAllLines(casesFile, Encoding.UTF8))
+            {
+                if (raw.Length == 0 || raw[0] == '#') continue;
+                int at = raw.IndexOf(" => ", StringComparison.Ordinal);
+                if (at < 0) continue;
+                string input = raw.Substring(0, at), want = raw.Substring(at + 4), got = Scrub(input);
+                n++;
+                if (got != want) { fails++; res.Append("FAIL: " + input + "\r\n  got:  " + got + "\r\n  want: " + want + "\r\n"); }
+            }
+            res.Append(n + " case(s), " + fails + " failure(s)\r\n");
+            File.WriteAllText(resultFile, res.ToString(), new UTF8Encoding(false));
+            return n == 0 ? 1 : fails;
+        }
+    }
+
     // The manager's own log (ModManager\manager.log) and the game-side logs it shows.
     static class Log
     {
+        static bool started;
+
+        // Lines are stamped with the time since this manager started ("+0:01:23"), never the clock
+        // or date: a shared log shouldn't say when someone plays. Each run begins with a marker line.
         public static void Write(string s)
         {
             try
             {
                 Directory.CreateDirectory(Paths.Data);
-                File.AppendAllText(Path.Combine(Paths.Data, "manager.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + s + "\r\n");
+                TimeSpan t = DateTime.Now - Process.GetCurrentProcess().StartTime;
+                if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+                string line = string.Format("+{0}:{1:00}:{2:00} ", (int)t.TotalHours, t.Minutes, t.Seconds) + Privacy.Scrub(s) + "\r\n";
+                if (!started) line = "---- manager started (this log holds no folder paths, account ids or clock times) ----\r\n" + line;
+                File.AppendAllText(Path.Combine(Paths.Data, "manager.log"), line);
+                started = true;
             }
             catch { }
         }
+
+        // Older versions stamped lines with the clock ("12:34:56 " in game logs, "2026-12-01 12:34:56 "
+        // in manager.log); a report leaves those out.
+        static readonly System.Text.RegularExpressions.Regex OldClock =
+            new System.Text.RegularExpressions.Regex(@"^(\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2} ");
+        // Older versions also named save backups and resets by date in the log ("2026-12-05 025905").
+        static readonly System.Text.RegularExpressions.Regex OldDate =
+            new System.Text.RegularExpressions.Regex(@"\d{4}-\d{2}-\d{2} \d{6}");
+        public static string ForReport(string line) { return Privacy.Scrub(OldDate.Replace(OldClock.Replace(line, "", 1), "<date>")); }
 
         // (title, path) of every log there is: the loader's, then each mod's.
         public static List<KeyValuePair<string, string>> GameLogs()
@@ -783,21 +895,27 @@ namespace DmfdManager
         {
             string dir = Path.Combine(Paths.Data, "reports");
             Directory.CreateDirectory(dir);
-            string path = Path.Combine(dir, "dmfd_report " + DateTime.Now.ToString("yyyy-MM-dd HHmmss") + ".zip");
+            // numbered, not dated; the zip's entries carry a fixed date (zips store one per file)
+            int n = 1;
+            string path;
+            while (File.Exists(path = Path.Combine(dir, "dmfd_report " + n + ".zip"))) n++;
+            var fixedDate = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
             using (var z = ZipFile.Open(path, ZipArchiveMode.Create))
             {
                 foreach (var kv in GameLogs())
                 {
                     var e = z.CreateEntry(kv.Key.Replace(' ', '_') + ".log");
-                    using (var w = new StreamWriter(e.Open(), new UTF8Encoding(false)))
-                        w.Write(string.Join("\r\n", ReadShared(kv.Value)));
+                    e.LastWriteTime = fixedDate;
+                    using (var w = new StreamWriter(e.Open(), new UTF8Encoding(false)))  // scrubbed again: logs from older versions may hold paths and clock times
+                        w.Write(string.Join("\r\n", ReadShared(kv.Value).Select(ForReport)));
                 }
                 var list = z.CreateEntry("mods.txt");
+                list.LastWriteTime = fixedDate;
                 using (var w = new StreamWriter(list.Open(), new UTF8Encoding(false)))
                     foreach (var m in ModStore.List())
-                        w.WriteLine("{0} {1} ({2}, {3}){4}", m.Name, m.Version, m.Folder, m.Type, m.Enabled ? "" : " off");
+                        w.WriteLine(Privacy.Scrub(string.Format("{0} {1} ({2}, {3}){4}", m.Name, m.Version, m.Folder, m.Type, m.Enabled ? "" : " off")));
             }
-            Log.Write("made a problem report: " + path);
+            Log.Write("made a problem report: " + Path.GetFileName(path));
             return path;
         }
     }
