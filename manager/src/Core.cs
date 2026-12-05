@@ -391,6 +391,14 @@ namespace DmfdManager
             }
             Directory.CreateDirectory(Paths.Mods);
             foreach (var m in ModsToCopy()) done.Add(ModStore.Install(m.Key));
+            // this manager and its mod list too, so the game folder's copy isn't left at an older version
+            foreach (string f in new[] { "DMFD Mod Manager.exe", "mods.json" })
+            {
+                string from = Path.Combine(Dir, f), to = Path.Combine(Paths.Game, f);
+                if (!File.Exists(from) || (File.Exists(to) && File.ReadAllBytes(from).SequenceEqual(File.ReadAllBytes(to)))) continue;
+                try { File.Copy(from, to, true); done.Add(f == "mods.json" ? "the mod list" : "the Mod Manager"); }
+                catch (Exception e) { Log.Write("kit: couldn't copy " + f + ": " + e.Message); }  // e.g. the game folder's manager is open
+            }
             Log.Write("installed the mod kit from " + Dir + ": " + string.Join(", ", done));
             return done.Count == 0 ? "Nothing to copy: the game already has this kit." : "Installed " + string.Join(", ", done) + " into the game folder.";
         }

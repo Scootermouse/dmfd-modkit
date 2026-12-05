@@ -43,7 +43,7 @@ later).
 
 ## Install
 
-**Download** `DMFD-ModKit-0.11.zip` from the [Releases page](https://github.com/Scootermouse/dmfd-modkit/releases)
+**Download** the newest `DMFD-ModKit-<version>.zip` from the [Releases page](https://github.com/Scootermouse/dmfd-modkit/releases)
 (under "Assets"). It's a pre-release: expect rough edges.
 
 1. In Steam, right-click **Dragon Marked For Death** → **Manage** → **Browse local files**. A
@@ -58,12 +58,18 @@ later).
 Windows SmartScreen or an antivirus may warn about the Manager or the DLLs because they aren't
 signed. If Windows says "Windows protected your PC", click **More info** → **Run anyway**.
 
-**Switching mods on and off:** the Manager's **Mods** page. Mods that change the game for everyone
-in an online room (Rebalance, Empress Piety Down) must match between players; the game tells you what
-differs when you try to join a room.
+**Switching mods on and off:** the Manager's **Mods** page. A fresh kit starts with only
+**Co-op Diagnostics** switched on, so you can play online with players who have no mods. Mods that
+change the game for everyone in an online room (Rebalance, Empress Piety Down) must match between
+players, and with one of them on you only see rooms of players who have it too; the game tells you
+what differs when you try to join a room.
 
-**Updating:** copy a newer kit over the old one (your settings in `mods\<Mod>\` and the
-`ModManager` folder are kept).
+**Updating:** unzip the new kit into a folder of its own (not the game folder), start the
+**DMFD Mod Manager.exe** in it, and click **Install into the game folder** on its Home page. It
+copies the new loader and mods and keeps which mods you had switched on. Copying the kit over the
+game folder by hand also works, but then only Co-op Diagnostics is on afterwards: switch the
+others back on in the Mods page. Either way your settings in `mods\<Mod>\` and the `ModManager`
+folder are kept.
 
 **Uninstalling:** Mod Manager → **Settings** → **Reset modding**. The loader, the mods and the
 prepared data move into the `ModManager` folder (nothing is deleted), so the game runs as it came.

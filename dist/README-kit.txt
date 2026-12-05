@@ -19,8 +19,11 @@ report problems: https://github.com/Scootermouse/dmfd-modkit/issues
   online, to measure co-op problems. Changes nothing in the game; see
   mods\CoopDiag\README.txt.
 
-Each mod can be switched on and off in the Mod Manager, and its settings
-are in the in-game menu (Insert).
+Only Co-op Diagnostics starts switched on, so you can play online with
+players who have no mods. Switch the others on in the Mod Manager (Mods
+page); their settings are in the in-game menu (Insert). With Rebalance or
+Empress Piety Down on, you only see online rooms of players who have them
+too.
 
 
 INSTALL
@@ -33,6 +36,12 @@ INSTALL
 3. Start "DMFD Mod Manager.exe". It finds the game and your saves through
    Steam, prepares the mods (a few seconds) and has a Launch game button.
    Starting the game from Steam also works once the mods are prepared.
+
+UPDATING: unzip the new kit into a folder of its own, start the
+"DMFD Mod Manager.exe" in it and click "Install into the game folder"
+on its Home page: it keeps which mods you had on. Copying the kit over
+the game folder also works, but then only Co-op Diagnostics is on: switch
+the others back on in the Mods page.
 
 Windows or your antivirus may warn about an unknown program or DLL;
 that's because the files aren't signed.

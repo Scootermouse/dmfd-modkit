@@ -31,6 +31,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CODE_MODS = ["Rebalance", "QuickSpells", "SkipQuit", "HolyUp", "CoopDiag"]
 # code mods for modders: their own zips on the mod list, not in the player kit
 EXTRA_MODS = ["EffectTweaks"]
+# The only mods switched on in a fresh player kit. The others ship with enabled=0 in the kit's
+# mod.ini: Rebalance and Empress Piety Down are online=same, so with them on a player only meets
+# modded rooms. (Single-mod zips keep enabled=1: whoever installs one on its own wants it on. The
+# Manager keeps a player's on/off choice when it installs over an older version.)
+KIT_ON = {"CoopDiag"}
 # where a release's files are downloaded from (GitHub: the files attached to release v<version>)
 RELEASE_URL = "https://github.com/Scootermouse/dmfd-modkit/releases/download/v%s/"
 
@@ -79,7 +84,15 @@ def main(packages):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.writestr("README.txt", readme.replace("\n", "\r\n").encode("utf-8-sig"))
         for arc, src in sorted(files.items()):
-            z.write(src, arc)
+            parts = arc.split("/")
+            if len(parts) == 3 and parts[0] == "mods" and parts[2] == "mod.ini" and parts[1] not in KIT_ON:
+                text = open(src, encoding="utf-8-sig").read()
+                text, n = re.subn(r"(?m)^enabled\s*=.*$", "enabled=0", text)
+                if not n:
+                    text = text.rstrip("\r\n") + "\nenabled=0\n"
+                z.writestr(arc, text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"))
+            else:
+                z.write(src, arc)
     print("%s: %d files, %.1f MB" % (out, len(files) + 1, os.path.getsize(out) / 1e6))
     source_zip(ver)
 
