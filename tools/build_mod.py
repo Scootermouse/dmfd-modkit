@@ -122,15 +122,29 @@ def equip_names(mask):
     return "+".join(c for i, c in enumerate(itemdb.CLASSES) if mask >> i & 1) or "none"
 
 
-def parse_effect(where, field, value):
-    """Effect name (LEVEL_DAMAGE_UP, EFF_E_LEVEL_DAMAGE_UP, none) or a hash number."""
-    by_name = {name: h for h, name in itemdb.effect_names().items()}
+def parse_effect(where, field, value, use=False):
+    """Effect name (LEVEL_DAMAGE_UP, EFF_E_LEVEL_DAMAGE_UP, none) or a hash number.
+    A few names exist twice in the game, as an equipment effect (EFF_E_) and as a consumable
+    one (EFF_U_) with different values: RESIST_BAD_STATUS is resist % + status on an accessory
+    but status + seconds on a consumable. A plain name picks by the item (use=True for a
+    consumable); EFF_E_/EFF_U_ in front picks one. The wrong one can crash the game when its
+    description is shown."""
     v = value.strip().upper()
+    if v.startswith(("EFF_E_", "EFF_U_")) and tb2.ice_hash(v) in itemdb.effect_names():
+        return tb2.ice_hash(v)
+    by_name = {}
+    for h, name in itemdb.effect_names().items():
+        by_name.setdefault(name, []).append(h)
     for prefix in ("EFF_E_", "EFF_U_", "EFF_"):
         if v.startswith(prefix) and v[len(prefix):] in by_name:
             v = v[len(prefix):]
     if v in by_name:
-        return by_name[v]
+        hs = by_name[v]
+        if len(hs) > 1:
+            want = tb2.ice_hash(("EFF_U_" if use else "EFF_E_") + v)
+            if want in hs:
+                return want
+        return hs[0]
     try:
         return int(value, 0) & 0xFFFFFFFF
     except ValueError:
@@ -138,9 +152,9 @@ def parse_effect(where, field, value):
         return None
 
 
-def parse_number(where, field, value):
+def parse_number(where, field, value, use=False):
     if field in EFFECT_COLUMNS and EFFECT_COLUMNS[field][1] == 4:
-        return parse_effect(where, field, value)
+        return parse_effect(where, field, value, use)
     if field == "equip":
         return parse_equip(where, value)
     if field == "element":
@@ -194,7 +208,18 @@ def build_items(tables, known):
         by_label.setdefault(r["label"], r)
     # Pass 1: check each row and read its numbers.
     rows = {}  # label -> (row, {field: value})
-    for row in read_csv(path):
+    sheet = read_csv(path)
+    game_cat = {it["label"]: it["category"] for it in itemdb.load_items() if it["label"]}
+    copy_of = {r.get("label", ""): r.get("copy_from", "") for r in sheet}
+
+    def is_consumable(label):  # follows copy_from to the game item it starts from
+        seen = set()
+        while label not in game_cat and label in copy_of and label not in seen:
+            seen.add(label)
+            label = copy_of[label]
+        return game_cat.get(label) == "consumable/material"
+
+    for row in sheet:
         where = "items.csv line %d" % row["_line"]
         label = row.get("label", "")
         copy = row.get("copy_from", "")
@@ -216,7 +241,7 @@ def build_items(tables, known):
         values = {}
         for f in NUMBER_FIELDS + ["shop", "equip", "element", "level"] + list(EFFECT_COLUMNS):
             if row.get(f):
-                v = parse_number(where, f, row[f])
+                v = parse_number(where, f, row[f], is_consumable(label))
                 if v is not None:
                     values[f] = v
         for f in TEXT_FIELDS:
@@ -392,12 +417,15 @@ def list_items():
     print("Wrote %d items to %s" % (len(rows), dst))
 
     erows = []
+    full_of = {tb2.ice_hash(f): f for f in ALL_EFF_FULL}
     for h, items_using in sorted(used.items(), key=lambda kv: (-len(kv[1]), eff_names.get(kv[0], ""))):
         kind = eff_names.get(h, "%#x" % h)
         if kind == "NONE":
             continue
         ex = items_using[0] if items_using else None
-        erows.append([kind, "use" if "EFF_U_" + kind in ALL_EFF_FULL else "equip",
+        full = full_of.get(h, "")
+        erows.append([kind, "use" if full.startswith("EFF_U_") or (not full and "EFF_U_" + kind in ALL_EFF_FULL)
+                      else "equip",
                       itemdb.effect_status(kind, len(items_using)), len(items_using),
                       ex[0] if ex else "", ex[1] if ex else "",
                       ex[2]["value"] if ex else "", ex[2]["value2"] if ex else "",
@@ -1435,15 +1463,27 @@ def build():
     sprite_files.update(palette_files)
     layout_rows = read_layout(sprite_files)
     class_defs = collect_classes(sprite_files)
+    game_items = {it["label"]: it for it in itemdb.load_items() if it["label"]}
+    dlc_notes = []
     for line in item_lines[1:]:  # weapon pictures and palettes must exist
-        for tok in line.split():
+        t = line.split()
+        base = game_items.get(t[2][5:] if t[0] == "new" and t[2].startswith("copy=") else t[0], {})
+        for tok in t:
             key, _, val = tok.partition("=")
             if key in ("sprite", "sprite_palette"):
+                if val == base.get(key):
+                    continue  # the game's own value (DLC weapons, Dagger of Thieves' missing sprite)
                 asset = palette_asset(val) if key == "sprite_palette" else "Win/" + val
-                if asset not in sprite_files and not asset_exists(asset):
-                    problems.append("items.csv: %s uses %s %s, which isn't in the game or in mod\\%s"
-                                    % (line.split()[1] if line.startswith("new ") else line.split()[0],
-                                       key, val[:-4], "palettes" if key == "sprite_palette" else "sprites"))
+                if asset in sprite_files or asset_exists(asset):
+                    continue
+                if val.startswith("Addon:"):  # DLC files sit in DataAddonHash, which we can't read
+                    dlc_notes.append("items.csv: %s uses DLC %s %s; it can't be checked, and players "
+                                     "without that DLC may not see it" % (t[1] if t[0] == "new" else t[0],
+                                                                         key, val[:-4]))
+                    continue
+                problems.append("items.csv: %s uses %s %s, which isn't in the game or in mod\\%s"
+                                % (t[1] if t[0] == "new" else t[0],
+                                   key, val[:-4], "palettes" if key == "sprite_palette" else "sprites"))
     for line in item_lines[1:]:  # icon numbers must exist
         for tok in line.split():
             if tok.startswith("icon="):
@@ -1453,6 +1493,8 @@ def build():
                                     % (line.split()[1] if line.startswith("new ") else line.split()[0], n, n))
     new_labels = {line.split()[1] for line in item_lines[1:] if line.startswith("new ")}
     drop_lines = build_drops(known | new_labels)
+    for n in dlc_notes:
+        print("Note: " + n)
     if problems:
         print("Nothing was changed. Please fix these first:\n")
         for p in problems:
