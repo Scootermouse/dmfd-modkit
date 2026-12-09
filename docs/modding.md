@@ -375,7 +375,9 @@ Damage numbers per class, enemy HP and the like aren't game data, so `items.csv`
 them. The Rebalance code mod (0.20 or newer) can: put a `rebalance.ini` in your `mod\` folder (next
 to `mod.ini`). Build mod copies it into your mod (`mods\<your mod>\rebalance.ini`) and it travels
 in the mod's zip. While your mod is switched on, Rebalance's Balance tab (Insert menu) lists it as
-a preset after Vanilla, Light, Easy and Story. Players pick it there; nothing changes until they do.
+a preset in the Preset drop-down, after Vanilla, Light, Easy and Story. Players pick it there;
+nothing changes until they do. Preset files are read when the game starts; while testing yours,
+press Refresh next to the drop-down after each edit.
 
 It uses the same sections and keys as Rebalance's own `dmfd_mod.ini`, plus `[preset] name=` (without
 it, the preset is called after your mod's name). Leave out anything you don't change: it keeps the
