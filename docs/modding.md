@@ -60,7 +60,7 @@ Manager. To have it listed on every Mod Manager's Browse page, see
 | `effect1` `effect2` `effect3` | The item's three effect slots: an effect name from `all_effects.csv` (e.g. `LEVEL_DAMAGE_UP`), or `none`. |
 | `effect1_value` `effect1_value2` `effect1_time` | That effect's numbers, e.g. `LEVEL_DAMAGE_UP` 50 / 10 = "+50% P.dmg. to Lv.10+ enemies"; time is seconds for timed effects. Same for slots 2 and 3. Copy the numbers from an example item. |
 
-Empty cells keep the game's value. **List all items.bat** also writes `mod\all_effects.csv`: every effect, whether it works, how many items use it, and an example item with its numbers. Effects marked "no game code" do nothing. Stats can be negative (a cursed ring with `luc` -10). A weapon still has to suit the class's weapon type, so `equip` on a weapon is best left as it is.
+Empty cells keep the game's value. **List all items.bat** also writes `mod\all_effects.csv`: every effect, whether it works, how many items use it, and an example item with its numbers. Effects marked "no game code" do nothing. A few effects exist twice, once for equipment and once for consumables, with different numbers (`RESIST_BAD_STATUS`: resist % and which status on an accessory, which status and seconds on a consumable); `all_effects.csv` lists both, and Build mod picks the one that fits the item. Put `EFF_E_` or `EFF_U_` in front of the name to choose one yourself. Stats can be negative (a cursed ring with `luc` -10). A weapon still has to suit the class's weapon type, so `equip` on a weapon is best left as it is.
 
 ### Icons
 
