@@ -369,6 +369,50 @@ Any other game text: one row per line of text, with columns `file`, `label`, `va
 
 `toolspy.bat tools	b2.py dump sys_quest.tb2 out.json` shows a table's labels.
 
+### Balance to go with your mod (rebalance.ini)
+
+Damage numbers per class, enemy HP and the like aren't game data, so `items.csv` can't change
+them. The Rebalance code mod (0.20 or newer) can: put a `rebalance.ini` in your `mod\` folder (next
+to `mod.ini`). Build mod copies it into your mod (`mods\<your mod>\rebalance.ini`) and it travels
+in the mod's zip. While your mod is switched on, Rebalance's Balance tab (Insert menu) lists it as
+a preset after Vanilla, Light, Easy and Story. Players pick it there; nothing changes until they do.
+
+It uses the same sections and keys as Rebalance's own `dmfd_mod.ini`, plus `[preset] name=` (without
+it, the preset is called after your mod's name). Leave out anything you don't change: it keeps the
+game's value. For example:
+
+```ini
+[preset]
+name=Item Rework
+
+; Balance tab. solo = the player alone in the quest, coop = with others.
+; damage_taken, damage_dealt, enemy_hp, boss_hp, exp, gold, rare_drops
+[solo]
+damage_taken=0.9
+[coop]
+damage_taken=0.9
+
+; Classes tab: <class>_dealt and <class>_taken,
+; class = empress, warrior, shinobi, witch, oracle, bandit
+[classes]
+witch_dealt=1.4
+warrior_taken=0.8
+
+; Witch tab: <spell>_<type>_<level> (spell = plain, fire, ice, thunder, wind, heal;
+; type = basic, condense, homing; level = lv1, lv2, lv3), familiar, regen,
+; surge_start (DP, 0 in the game), surge_drain, surge_cast, dp_gain
+[witch]
+thunder_homing_lv2=1.5
+```
+
+- Values are multipliers (1.0 = the game's), from 0 to 100. Bad values and unknown keys are skipped
+  and listed in `mods\Rebalance\mod.log`, so check it after a typo-prone edit.
+- Picking the preset copies its values into the player's settings; changing any of them makes it
+  Custom. If your mod is switched off later, the player keeps the values, as Custom.
+- Online, combat values come from the host: the host's numbers are sent to the room, so other
+  players don't need your preset (they need Rebalance, as always).
+- Players can keep presets of their own as `.ini` files in `mods\Rebalance\presets\`.
+
 ### Removing the mod
 
 If a player removes the mod while owning a modded item, the save still loads. The item shows as `ERROR#00` (or a blank slot) and vanishes from the menus when unequipped, but it isn't deleted: reinstall the mod and it's back. A missing equipped weapon leaves the character empty-handed but still able to attack. Tested with a consumable and with an equipped sword.
