@@ -30,7 +30,8 @@ Python.
 5. Start the game.
 
 To share the mod, zip its folder from `build\package\`: anyone can drop the zip on their Mod
-Manager. Another mod folder builds with `tools\py.bat tools\build_mod.py --mod <folder>`.
+Manager. To have it listed on every Mod Manager's Browse page, see
+[submitting-mods.md](submitting-mods.md). Another mod folder builds with `tools\py.bat tools\build_mod.py --mod <folder>`.
 
 ### items.csv
 

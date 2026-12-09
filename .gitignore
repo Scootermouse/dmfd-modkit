@@ -19,3 +19,4 @@ tools/game.txt
 tools/scan.json
 *.osb
 dist/RELEASE-NOTES*.md
+dist/community/

@@ -38,8 +38,8 @@ their own Python)
 
 Guides: [docs/modding.md](docs/modding.md) (how to make mods), [FORMAT.md](FORMAT.md) (the game's
 file formats), [docs/moves.md](docs/moves.md) (how a class's moves work), [docs/empress-piety-down.md](docs/empress-piety-down.md)
-(the example code mod), [docs/mod-list.md](docs/mod-list.md) (how the Manager finds mods, now and
-later).
+(the example code mod), [docs/mod-list.md](docs/mod-list.md) (how the Manager finds mods), and
+[docs/submitting-mods.md](docs/submitting-mods.md) (getting your mod onto the Mod Manager's Browse page).
 
 ## Install
 

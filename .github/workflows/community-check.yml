@@ -1,0 +1,38 @@
+# Pull requests that add or change a community mod: the automatic part of the review.
+# It only reads the files (no game, no build, nothing secret); a person still reads the changes,
+# builds the mod with Build mod and tries it in game before it's listed (docs/submitting-mods.md).
+name: Community mod check
+on:
+  pull_request:
+    paths:
+      - "community/**"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Only community mod folders changed
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          outside=$(git diff --name-only "$base"...HEAD | grep -v '^community/[^/]*/' || true)
+          if [ -n "$outside" ]; then
+            echo "A mod submission should only change community/<YourFolder>/. Also changed:"
+            echo "$outside"
+            exit 1
+          fi
+      - name: Check each changed mod
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          folders=$(git diff --name-only "$base"...HEAD | sed -n 's#^community/\([^/]*\)/.*#community/\1#p' | sort -u)
+          status=0
+          for f in $folders; do
+            if [ -d "$f" ]; then python -I tools/community.py check "$f" || status=1; else echo "removed: $f"; fi
+          done
+          exit $status

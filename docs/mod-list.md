@@ -27,16 +27,20 @@ the newest release's copy at a fixed address:
 (`.../releases/download/v<version>/...`), their sizes and SHA-256. Attach it to the release with
 the zips, under exactly that name, or the Manager falls back to an older list.
 
-## Where this is going: a curated list
+## Community mods (since 2026-12)
 
-The plan is a single, curated list that changes between releases too:
+Mods by anyone can be added to the list: see [submitting-mods.md](submitting-mods.md).
 
-- Mods by anyone can be added to it. A submission is checked automatically (it builds, its
-  checksums match, no game files are inside) and reviewed by a person; code mods always get a
-  person's approval, because a code mod runs inside the game like any program.
-- Online rooms can then offer "Get these mods" for anything on the list.
-
-None of this is in place yet: there is no submission process.
+- A submission is the mod's **source** (its `mod\` folder). It's checked automatically
+  (`tools/community.py check`, also run by GitHub on pull requests), read by a person, then
+  **built by us** with Build mod and tried in game. Nobody else's zip is ever passed on.
+- The approved source is kept in `community/<Folder>/`, its list entry in
+  `community/community.json`, and our built zip on the **`community`** release (a pre-release).
+- Community entries carry the tag `community`. `tools/community.py list` adds them to
+  `dist/mods.json` between kit releases (then replace `mods.json` on the latest release), and
+  `make_release.py` keeps them in every new release's list.
+- Online rooms offer "Get these mods" for them like for the kit's own.
+- For now only data mods are taken; code mods would also need their source read and built by us.
 
 To test another list, set it in Settings › Mod list (a file or an `https://` address), or start
 the Manager with `--mod-list <file or address>`.

@@ -192,6 +192,10 @@ def mod_list(entries):
                 shutil.copyfile(src, os.path.join(ROOT, "dist", "mods", "images", folder + ".png"))
                 entry["images"] = ["mods/images/%s.png" % folder]
         mods.append(entry)
+    # community mods (built and hosted by tools/community.py, listed in community/community.json)
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import community
+    mods = community.merge(mods, community.load_listing().get("mods", []))
     with open(path, "w", encoding="utf-8") as f:
         listing = {"format": 1, "updated": today, "mods": mods}
         if "tools" in prev_list:  # the modding tools entry (written by --tools) is kept

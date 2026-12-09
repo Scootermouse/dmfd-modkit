@@ -1,0 +1,55 @@
+name: Submit a mod
+description: Send a data mod (made with the modding tools) to be listed in the Mod Manager's Browse page.
+title: "Mod submission: "
+labels: ["mod submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing your mod! Before it's listed, we read what it changes, build it ourselves
+        with Build mod, and try it in game. Players then download our copy, checked by the Mod Manager.
+        The full steps are in [docs/submitting-mods.md](https://github.com/Scootermouse/dmfd-modkit/blob/main/docs/submitting-mods.md).
+        If you know git, a pull request that adds your `mod\` folder under `community/` is welcome too.
+  - type: input
+    id: name
+    attributes:
+      label: Mod name and version
+      description: As in your mod.ini, e.g. "Weapon Rebalance 1.0".
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What it changes
+      description: A few lines for players (this becomes the Browse page text), and anything we should test.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Your mod folder
+      description: |
+        Zip your **mod\** folder (mod.ini, items.csv and whatever else you edited) and drag the zip here.
+        Leave out all_items.csv, all_effects.csv, all_drops.csv and the *_original folders: they're made
+        from your own copy of the game, and everyone's tools make them.
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: License
+      description: How others may use your mod, e.g. "CC BY 4.0", "MIT", or "all rights reserved, listing only".
+  - type: input
+    id: contact
+    attributes:
+      label: Discord name (optional)
+      description: If you'd like us to reach you there.
+  - type: checkboxes
+    id: ok
+    attributes:
+      label: Before we list it
+      options:
+        - label: It's my own work (edits of the game's own pictures count as mine), or I have permission to share it.
+          required: true
+        - label: The Mod Kit project may host a copy of the built mod on its GitHub and list it in the Mod Manager.
+          required: true
