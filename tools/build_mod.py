@@ -389,7 +389,8 @@ def list_items():
     eff_names = itemdb.effect_names()
     used = {h: [] for h in eff_names}
     eff_cols = [c for n in (1, 2, 3) for c in ("effect%d" % n, "effect%d_value" % n,
-                                                 "effect%d_value2" % n, "effect%d_time" % n)]
+                                                 "effect%d_value2" % n, "effect%d_time" % n,
+                                                 "effect%d_extra" % n)]
     for it in itemdb.load_items():
         if not it["label"]:
             continue  # record 0 is an empty placeholder
@@ -399,9 +400,9 @@ def list_items():
         for e in it["effects"]:
             kind = eff_names.get(e["hash"], "%#x" % e["hash"])
             if kind == "NONE":
-                effs += ["", "", "", ""]
+                effs += ["", "", "", "", ""]
                 continue
-            effs += [kind, e["value"], e["value2"], e["time"]]
+            effs += [kind, e["value"], e["value2"], e["time"], e["extra"]]
             used.setdefault(e["hash"], []).append((it["label"], name, e))
         rows.append([it["label"], name, it["category"], it["price"],
                      it["stars"], it["shop"], it["unlock"], equip_names(it["equip"]),
@@ -429,10 +430,10 @@ def list_items():
                       itemdb.effect_status(kind, len(items_using)), len(items_using),
                       ex[0] if ex else "", ex[1] if ex else "",
                       ex[2]["value"] if ex else "", ex[2]["value2"] if ex else "",
-                      ex[2]["time"] if ex else ""])
+                      ex[2]["time"] if ex else "", ex[2]["extra"] if ex else ""])
     edst = os.path.join(MOD, "all_effects.csv")
     write_csv(edst, ["effect", "kind", "status", "items_using_it", "example_label", "example_name",
-                     "example_value", "example_value2", "example_time"], erows)
+                     "example_value", "example_value2", "example_time", "example_extra"], erows)
     print("Wrote %d effects to %s" % (len(erows), edst))
     list_drops({lab: (t.get("en") or "").replace("\n", " ") for lab, t in names.items()})
     n = icons.export(os.path.join(MOD, "icons_original"))
