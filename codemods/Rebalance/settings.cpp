@@ -1,8 +1,10 @@
 // dmfd_mod.ini (in the mod's folder): a preset name, or "Custom" to use the [solo]/[coop] values.
+// Preset files (presets\*.ini, rebalance.ini in switched-on mods) add to the built-in presets.
 #include "mod.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <algorithm>
 
 volatile int32_t g_fix[2][K_COUNT];
 volatile LONG g_dropsDirty;
@@ -49,13 +51,24 @@ static void WitchKey(char* out, int n, int sp, int m, int l)
     sprintf_s(out, n, "%s_%s_%s", WS_KEYS[sp], WM_KEYS[m], WL_KEYS[l]);
 }
 
-const char* const PRESET_NAMES[] = { "Vanilla", "Light", "Easy", "Story", "Custom" };
-const int PRESET_COUNT = 5;
+static const char* const BUILTIN_NAMES[] = { "Vanilla", "Light", "Easy", "Story" };
+static const int BUILTIN_COUNT = 4;
+
+// A preset file: the same sections and keys as dmfd_mod.ini, plus [preset] name=.
+struct FilePreset {
+    char name[32];
+    std::string from;  // shown to the player, e.g. mods\Foo\rebalance.ini
+    Profile solo, coop;
+    ClassBal classes;
+    WitchBal witch;
+};
 
 static CRITICAL_SECTION g_lock;
 static Settings g_settings;
 static char g_path[MAX_PATH];
 static FILETIME g_mtime;
+static std::vector<FilePreset> g_files;  // under g_lock
+static std::string g_filesSig;           // the preset files and their times, to notice changes
 
 static const char DEFAULT_INI[] =
     "; Rebalance settings. 1.0 = vanilla. Everything starts vanilla;\n"
@@ -63,7 +76,14 @@ static const char DEFAULT_INI[] =
     "; Changes apply while the game runs.\n"
     ";\n"
     "; preset = Vanilla, Light, Easy or Story (the same for everyone who picks it),\n"
-    ";          or Custom to use the [solo] and [coop] values below.\n"
+    ";          or Custom to use the [solo] and [coop] values below,\n"
+    ";          or the name of a preset file (see below).\n"
+    "; Preset files: any .ini in mods\\Rebalance\\presets, and rebalance.ini in the folder of\n"
+    ";   any switched-on mod. They use the sections and keys of this file, plus\n"
+    ";   [preset] name=... (else the mod's name or the file name). A key they leave out is\n"
+    ";   1.0. Picking one in the menu copies all its values (Balance, Classes, Witch) here;\n"
+    ";   changing any of them afterwards turns the preset into Custom. If the file goes\n"
+    ";   away, Rebalance keeps its last values as Custom.\n"
     "; [solo] applies when you're the only player in the quest, [coop] otherwise.\n"
     "; In co-op, damage and HP settings come from the host, and only when everyone in the\n"
     "; room has the mod (otherwise combat is vanilla). Your own [coop] combat values are\n"
@@ -112,14 +132,236 @@ static void Trim(char* s)
     for (char* e = s + strlen(s); e > s && (e[-1] == ' ' || e[-1] == '\t'); ) *--e = 0;
 }
 
-static float ReadF(const char* sec, const char* key, float def)
+// A number from an ini. who = null for dmfd_mod.ini (out-of-range values are clamped, as
+// before); a preset file's name otherwise: bad values are left at def and logged.
+static float ReadF(const char* path, const char* sec, const char* key, float def, const char* who = nullptr)
 {
     char buf[64];
-    GetPrivateProfileStringA(sec, key, "", buf, sizeof buf, g_path);
+    GetPrivateProfileStringA(sec, key, "", buf, sizeof buf, path);
+    Trim(buf);
+    if (!*buf) return def;
     char* end;
     double v = strtod(buf, &end);
-    if (end == buf || !std::isfinite(v)) return def;
-    return (float)(v < 0 ? 0 : v > 100 ? 100 : v);
+    if (!who) {
+        if (end == buf || !std::isfinite(v)) return def;
+        return (float)(v < 0 ? 0 : v > 100 ? 100 : v);
+    }
+    if (end == buf || *end || !std::isfinite(v) || v < 0 || v > 100) {
+        Log("preset %s: [%s] %s=%s is not a number from 0 to 100; ignored", who, sec, key, buf);
+        return def;
+    }
+    return (float)v;
+}
+
+// Everything a preset carries. Left-out keys are the game's own values.
+struct Values { Profile solo, coop; ClassBal classes; WitchBal witch; };
+
+static void ReadValues(const char* path, Values& v, const char* who)
+{
+    for (int k = 0; k < K_COUNT; k++) {
+        v.solo.m[k] = ReadF(path, "solo", KIND_KEYS[k], 1.0f, who);
+        v.coop.m[k] = ReadF(path, "coop", KIND_KEYS[k], 1.0f, who);
+    }
+    for (int c = 0; c < CLS_COUNT; c++) {
+        char key[32];
+        sprintf_s(key, "%s_dealt", CLASS_KEYS[c]);
+        v.classes.dealt[c] = ReadF(path, "classes", key, 1.0f, who);
+        sprintf_s(key, "%s_taken", CLASS_KEYS[c]);
+        v.classes.taken[c] = ReadF(path, "classes", key, 1.0f, who);
+    }
+    for (int sp = 0; sp < WS_COUNT; sp++)
+        for (int m = 0; m < WM_COUNT; m++)
+            for (int l = 0; l < WL_COUNT; l++) {
+                char key[48];
+                WitchKey(key, sizeof key, sp, m, l);
+                v.witch.f[sp][m][l] = ReadF(path, "witch", key, 1.0f, who);
+            }
+    v.witch.owl = ReadF(path, "witch", "familiar", 1.0f, who);
+    v.witch.regen = ReadF(path, "witch", "regen", 1.0f, who);
+    v.witch.surgeStart = ReadF(path, "witch", "surge_start", 0.0f, who);
+    v.witch.surgeDrain = ReadF(path, "witch", "surge_drain", 1.0f, who);
+    v.witch.surgeCast = ReadF(path, "witch", "surge_cast", 1.0f, who);
+    v.witch.dpGain = ReadF(path, "witch", "dp_gain", 1.0f, who);
+}
+
+static bool KnownKey(const char* sec, const char* key)
+{
+    if (!_stricmp(sec, "preset")) return !_stricmp(key, "name");
+    if (!_stricmp(sec, "solo") || !_stricmp(sec, "coop")) {
+        for (const char* k : KIND_KEYS) if (!_stricmp(k, key)) return true;
+        return false;
+    }
+    char buf[48];
+    if (!_stricmp(sec, "classes")) {
+        for (int c = 0; c < CLS_COUNT; c++) {
+            sprintf_s(buf, "%s_dealt", CLASS_KEYS[c]);
+            if (!_stricmp(buf, key)) return true;
+            sprintf_s(buf, "%s_taken", CLASS_KEYS[c]);
+            if (!_stricmp(buf, key)) return true;
+        }
+        return false;
+    }
+    if (!_stricmp(sec, "witch")) {
+        static const char* const more[] = { "familiar", "regen", "surge_start", "surge_drain", "surge_cast", "dp_gain" };
+        for (const char* k : more) if (!_stricmp(k, key)) return true;
+        for (int sp = 0; sp < WS_COUNT; sp++)
+            for (int m = 0; m < WM_COUNT; m++)
+                for (int l = 0; l < WL_COUNT; l++) {
+                    WitchKey(buf, sizeof buf, sp, m, l);
+                    if (!_stricmp(buf, key)) return true;
+                }
+        return false;
+    }
+    return true;  // [mod] or anything else: not ours to judge
+}
+
+// Log keys a preset file has that Rebalance doesn't know (typos, usually).
+static void CheckKeys(const char* path, const char* who)
+{
+    static const char* const secs[] = { "preset", "solo", "coop", "classes", "witch" };
+    for (const char* sec : secs) {
+        char keys[8192];
+        DWORD n = GetPrivateProfileStringA(sec, nullptr, "", keys, sizeof keys, path);
+        for (const char* k = keys; k < keys + n && *k; k += strlen(k) + 1)
+            if (!KnownKey(sec, k)) Log("preset %s: [%s] %s is not a Rebalance setting; ignored", who, sec, k);
+    }
+}
+
+static bool IsBuiltinOrCustom(const char* name)
+{
+    if (!_stricmp(name, "Custom")) return true;
+    for (const char* b : BUILTIN_NAMES) if (!_stricmp(b, name)) return true;
+    return false;
+}
+
+// One candidate preset file: its path, what to show the player, and the fallback name.
+struct Candidate { std::string path, shown, fallback; };
+
+static void AddIfFile(std::vector<Candidate>& out, std::string& sig, const std::string& path, const std::string& shown,
+                      const std::string& fallback)
+{
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &a) || (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        return;
+    char t[64];
+    sprintf_s(t, " %lu %lu %lu\n", a.ftLastWriteTime.dwHighDateTime, a.ftLastWriteTime.dwLowDateTime, a.nFileSizeLow);
+    sig += path + t;
+    out.push_back({ path, shown, fallback });
+}
+
+// Every preset file there is right now. Cheap: names and file times only.
+static std::vector<Candidate> FindPresetFiles(std::string& sig)
+{
+    std::vector<Candidate> out;
+    std::string mods = std::string(GameDir()) + "\\mods";
+    WIN32_FIND_DATAA fd;
+    // mods\Rebalance\presets\*.ini
+    std::string own = std::string(ModDir()) + "\\presets";
+    HANDLE h = FindFirstFileA((own + "\\*.ini").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            std::string file = fd.cFileName, base = file.substr(0, file.size() - 4);
+            const char* modName = strrchr(ModDir(), '\\') ? strrchr(ModDir(), '\\') + 1 : ModDir();
+            AddIfFile(out, sig, own + "\\" + file, std::string("mods\\") + modName + "\\presets\\" + file, base);
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    // rebalance.ini in every switched-on mod's folder (data or code mod)
+    h = FindFirstFileA((mods + "\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.') continue;
+            std::string dir = mods + "\\" + fd.cFileName, ini = dir + "\\mod.ini";
+            if (GetFileAttributesA(ini.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+            if (GetPrivateProfileIntA("mod", "enabled", 1, ini.c_str()) == 0) continue;
+            char name[64];
+            GetPrivateProfileStringA("mod", "name", fd.cFileName, name, sizeof name, ini.c_str());
+            Trim(name);
+            AddIfFile(out, sig, dir + "\\rebalance.ini", std::string("mods\\") + fd.cFileName + "\\rebalance.ini",
+                      *name ? name : fd.cFileName);
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    return out;
+}
+
+// Look for preset files; read them if anything changed. true if the list changed.
+static bool ScanPresets()
+{
+    std::string sig;
+    std::vector<Candidate> found = FindPresetFiles(sig);
+    EnterCriticalSection(&g_lock);
+    bool same = sig == g_filesSig;
+    LeaveCriticalSection(&g_lock);
+    if (same) return false;
+
+    std::vector<FilePreset> files;
+    for (const Candidate& c : found) {
+        FilePreset p{};
+        char name[64];
+        GetPrivateProfileStringA("preset", "name", "", name, sizeof name, c.path.c_str());
+        Trim(name);
+        strncpy_s(p.name, *name ? name : c.fallback.c_str(), _TRUNCATE);
+        p.from = c.shown;
+        if (IsBuiltinOrCustom(p.name)) {
+            Log("preset file %s: the name '%s' is taken by a built-in preset; skipped", c.shown.c_str(), p.name);
+            continue;
+        }
+        bool dup = false;
+        for (const FilePreset& q : files) dup |= !_stricmp(q.name, p.name);
+        if (dup) {
+            Log("preset file %s: another preset file is already called '%s'; skipped", c.shown.c_str(), p.name);
+            continue;
+        }
+        Values v;
+        ReadValues(c.path.c_str(), v, c.shown.c_str());
+        CheckKeys(c.path.c_str(), c.shown.c_str());
+        p.solo = v.solo;
+        p.coop = v.coop;
+        p.classes = v.classes;
+        p.witch = v.witch;
+        files.push_back(p);
+    }
+    std::sort(files.begin(), files.end(), [](const FilePreset& a, const FilePreset& b) { return _stricmp(a.name, b.name) < 0; });
+    if (files.empty()) Log("preset files: none");
+    for (const FilePreset& p : files) Log("preset file: '%s' from %s", p.name, p.from.c_str());
+    EnterCriticalSection(&g_lock);
+    g_files = files;
+    g_filesSig = sig;
+    LeaveCriticalSection(&g_lock);
+    return true;
+}
+
+static bool FindFilePreset(const char* name, FilePreset* out)
+{
+    EnterCriticalSection(&g_lock);
+    bool found = false;
+    for (const FilePreset& p : g_files)
+        if (!_stricmp(p.name, name)) {
+            if (out) *out = p;
+            found = true;
+            break;
+        }
+    LeaveCriticalSection(&g_lock);
+    return found;
+}
+
+std::vector<std::string> PresetNames()
+{
+    std::vector<std::string> names(BUILTIN_NAMES, BUILTIN_NAMES + BUILTIN_COUNT);
+    EnterCriticalSection(&g_lock);
+    for (const FilePreset& p : g_files) names.push_back(p.name);
+    LeaveCriticalSection(&g_lock);
+    names.push_back("Custom");
+    return names;
+}
+
+bool PresetIsFile(const char* name, std::string* from)
+{
+    FilePreset p;
+    if (!FindFilePreset(name, &p)) return false;
+    if (from) *from = p.from;
+    return true;
 }
 
 static bool FileTime(FILETIME* ft)
@@ -133,11 +375,20 @@ static bool FileTime(FILETIME* ft)
 void SettingsResolve(Settings& s)
 {
     int p = -1;
-    for (int i = 0; i < PRESET_COUNT - 1; i++)
-        if (!_stricmp(PRESET_NAMES[i], s.preset)) p = i;
+    for (int i = 0; i < BUILTIN_COUNT; i++)
+        if (!_stricmp(BUILTIN_NAMES[i], s.preset)) p = i;
+    FilePreset fp;
     if (p >= 0) {
-        strcpy_s(s.preset, PRESET_NAMES[p]);
+        strcpy_s(s.preset, BUILTIN_NAMES[p]);
         s.solo = s.coop = PRESETS[p];
+    } else if (FindFilePreset(s.preset, &fp)) {
+        // A preset file's values are copied in whole, Custom values included: if the
+        // file goes away later, Custom carries on with them.
+        strcpy_s(s.preset, fp.name);
+        s.solo = s.customSolo = fp.solo;
+        s.coop = s.customCoop = fp.coop;
+        s.classes = fp.classes;
+        s.witch = fp.witch;
     } else {
         strcpy_s(s.preset, "Custom");
         s.solo = s.customSolo;
@@ -272,35 +523,29 @@ static void Load()
     GetPrivateProfileStringA("mod", "preset", "Vanilla", s.preset, sizeof s.preset, g_path);
     Trim(s.preset);
     s.unlockClasses = GetPrivateProfileIntA("mod", "unlock_classes", 0, g_path) != 0;
-    for (int k = 0; k < K_COUNT; k++) {
-        s.customSolo.m[k] = ReadF("solo", KIND_KEYS[k], 1.0f);
-        s.customCoop.m[k] = ReadF("coop", KIND_KEYS[k], 1.0f);
+    Values v;
+    ReadValues(g_path, v, nullptr);
+    s.customSolo = v.solo;
+    s.customCoop = v.coop;
+    s.classes = v.classes;
+    s.witch = v.witch;
+    bool file = FindFilePreset(s.preset, nullptr);
+    if (!file && !IsBuiltinOrCustom(s.preset))
+        Log("preset '%s' not found (its file is gone, or its mod is switched off); using Custom with the last values",
+            s.preset);
+    // A preset file that changed since it was picked: keep dmfd_mod.ini's copy up to date,
+    // so Custom has the latest values if the file goes away.
+    bool save = false;
+    if (file) {
+        Settings r = s;
+        SettingsResolve(r);
+        save = memcmp(&r.customSolo, &s.customSolo, sizeof s.customSolo) ||
+               memcmp(&r.customCoop, &s.customCoop, sizeof s.customCoop) ||
+               memcmp(&r.classes, &s.classes, sizeof s.classes) || memcmp(&r.witch, &s.witch, sizeof s.witch);
+        if (save) Log("preset file '%s' has new values; copied into dmfd_mod.ini", s.preset);
     }
-    for (int c = 0; c < CLS_COUNT; c++) {
-        char key[32];
-        sprintf_s(key, "%s_dealt", CLASS_KEYS[c]);
-        s.classes.dealt[c] = ReadF("classes", key, 1.0f);
-        sprintf_s(key, "%s_taken", CLASS_KEYS[c]);
-        s.classes.taken[c] = ReadF("classes", key, 1.0f);
-    }
-    for (int sp = 0; sp < WS_COUNT; sp++)
-        for (int m = 0; m < WM_COUNT; m++)
-            for (int l = 0; l < WL_COUNT; l++) {
-                char key[48];
-                WitchKey(key, sizeof key, sp, m, l);
-                s.witch.f[sp][m][l] = ReadF("witch", key, 1.0f);
-            }
-    s.witch.owl = ReadF("witch", "familiar", 1.0f);
-    s.witch.regen = ReadF("witch", "regen", 1.0f);
-    s.witch.surgeStart = ReadF("witch", "surge_start", 0.0f);
-    s.witch.surgeDrain = ReadF("witch", "surge_drain", 1.0f);
-    s.witch.surgeCast = ReadF("witch", "surge_cast", 1.0f);
-    s.witch.dpGain = ReadF("witch", "dp_gain", 1.0f);
-    bool known = !_stricmp(s.preset, "Custom");
-    for (int i = 0; i < PRESET_COUNT; i++) known |= !_stricmp(PRESET_NAMES[i], s.preset);
-    if (!known) Log("unknown preset '%s', using Custom values", s.preset);
-    SettingsSet(s, false);
-    LogSettings(SettingsGet());
+    SettingsSet(s, save);
+    if (!save) LogSettings(SettingsGet());
 }
 
 void SettingsInit(const char* dir)
@@ -323,6 +568,7 @@ void SettingsInit(const char* dir)
         }
     }
     FileTime(&g_mtime);
+    ScanPresets();
     Load();
 }
 
@@ -337,4 +583,18 @@ bool SettingsPoll()
     Sleep(100);  // let the editor finish writing
     Load();
     return true;
+}
+
+// Preset files are read at start-up and when the player presses Refresh (a mod switched
+// on or off, a file edited), not watched.
+int SettingsRefreshPresets()
+{
+    if (ScanPresets()) {
+        Log("preset files refreshed");
+        Load();
+    }
+    EnterCriticalSection(&g_lock);
+    int n = (int)g_files.size();
+    LeaveCriticalSection(&g_lock);
+    return n;
 }

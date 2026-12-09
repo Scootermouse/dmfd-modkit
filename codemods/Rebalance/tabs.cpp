@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <cmath>
 #include "imgui.h"
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 
 static const char* const LABELS[K_COUNT] = { "Damage taken", "Damage dealt", "Enemy HP", "Boss HP", "EXP", "Gold", "Rare drops" };
 static const char* const TIPS[K_COUNT] = {
@@ -38,25 +40,82 @@ static void Status()
     ImGui::TextDisabled("Changes are saved to mods\\Rebalance\\dmfd_mod.ini.");
 }
 
+// A preset file sets the Classes and Witch values too; editing any of them makes it Custom,
+// keeping everything else as it is.
+static void LeaveFilePreset(Settings& s)
+{
+    if (!PresetIsFile(s.preset)) return;
+    s.customSolo = s.solo;
+    s.customCoop = s.coopHost;
+    strcpy_s(s.preset, "Custom");
+}
+
 static void DrawBalanceTab()
 {
     Settings s = SettingsGet();
     bool changed = false, commit = false;
     NetState net = NetGet();
-    ImGui::TextDisabled("Preset");
-    for (int i = 0; i < PRESET_COUNT; i++) {
-        bool cur = !_stricmp(s.preset, PRESET_NAMES[i]);
-        if (i) ImGui::SameLine();
-        if (cur) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        if (ImGui::Button(PRESET_NAMES[i]) && !cur) {
-            if (i == PRESET_COUNT - 1) {  // Custom starts from what's in effect now
-                s.customSolo = s.solo;
-                s.customCoop = s.coopHost;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Preset");
+    ImGui::SameLine();
+    std::vector<std::string> names = PresetNames();
+    static char refreshed[64];  // what the last Refresh found, shown beside the button
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+    if (ImGui::BeginCombo("##preset", s.preset)) {
+        for (size_t i = 0; i < names.size(); i++) {
+            const char* name = names[i].c_str();
+            bool cur = !_stricmp(s.preset, name);
+            bool custom = i + 1 == names.size();
+            std::string from;
+            bool file = PresetIsFile(name, &from);
+            // Separators between the built-in presets, the preset files and Custom.
+            if (i == 4 || (custom && i > 4)) ImGui::Separator();
+            if (ImGui::Selectable(name, cur) && !cur) {
+                if (custom) {  // Custom starts from what's in effect now
+                    s.customSolo = s.solo;
+                    s.customCoop = s.coopHost;
+                } else if (!file && PresetIsFile(s.preset)) {
+                    // From a preset file to a built-in preset: the file's Classes and Witch values go too.
+                    for (int c = 0; c < CLS_COUNT; c++) s.classes.dealt[c] = s.classes.taken[c] = 1.0f;
+                    s.witch = WitchVanilla();
+                }
+                strcpy_s(s.preset, name);
+                changed = commit = true;
             }
-            strcpy_s(s.preset, PRESET_NAMES[i]);
-            changed = commit = true;
+            if (cur) ImGui::SetItemDefaultFocus();
+            if (file && ImGui::IsItemHovered())
+                ImGui::SetTooltip("From %s.\nSets the Balance, Classes and Witch values.\n"
+                                  "Changing any of them afterwards makes it Custom.", from.c_str());
+            else if (custom && ImGui::IsItemHovered())
+                ImGui::SetTooltip("Your own values, starting from the ones in use now.");
         }
-        if (cur) ImGui::PopStyleColor();
+        ImGui::EndCombo();
+    }
+    std::string curFrom;
+    if (PresetIsFile(s.preset, &curFrom) && ImGui::IsItemHovered())
+        ImGui::SetTooltip("From %s.", curFrom.c_str());
+    ImGui::SameLine();
+    if (ImGui::Button("Refresh")) {
+        int n = SettingsRefreshPresets();
+        sprintf_s(refreshed, n == 1 ? "1 preset file" : "%d preset files", n);
+        s = SettingsGet();  // the list (and maybe the preset in use) may have changed
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Look for preset files again: mods\\Rebalance\\presets\\*.ini and\n"
+                          "rebalance.ini in every switched-on mod. Also picks up edits to them.");
+    ImGui::SameLine();
+    if (ImGui::Button("Open folder")) {
+        char dir[MAX_PATH];
+        sprintf_s(dir, "%s\\presets", ModDir());
+        CreateDirectoryA(dir, nullptr);  // (fine if it's there already)
+        ShellExecuteA(nullptr, "open", dir, nullptr, nullptr, SW_SHOWNORMAL);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Open mods\\Rebalance\\presets, where your own preset files go.\n"
+                          "Press Refresh after adding or editing one.");
+    if (*refreshed) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", refreshed);
     }
     ImGui::Spacing();
 
@@ -85,6 +144,7 @@ static void DrawBalanceTab()
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 if (ImGui::SliderFloat("##v", &v, RANGE[k][0], RANGE[k][1], "x%.2f")) {
                     if (_stricmp(s.preset, "Custom")) {  // editing a preset turns it into Custom
+                        // (a preset file's Classes and Witch values stay, as Custom's)
                         s.customSolo = s.solo;
                         s.customCoop = s.coopHost;
                         strcpy_s(s.preset, "Custom");
@@ -148,6 +208,7 @@ static void DrawClassesTab()
         for (int c = 0; c < CLS_COUNT; c++) s.classes.dealt[c] = s.classes.taken[c] = 1.0f;
         changed = commit = true;
     }
+    if (changed || commit) LeaveFilePreset(s);
     if (ImGui::Checkbox("Oracle and Bandit unlocked from the start", &s.unlockClasses)) changed = commit = true;
     if (changed || commit) SettingsSet(s, commit);
 }
@@ -367,7 +428,10 @@ static void DrawWitchTab()
         s.witch = WitchVanilla();
         changed = commit = true;
     }
-    if (changed || commit) SettingsSet(s, commit);
+    if (changed || commit) {
+        LeaveFilePreset(s);
+        SettingsSet(s, commit);
+    }
 }
 
 void TabsInit()

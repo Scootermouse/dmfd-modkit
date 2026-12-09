@@ -2,6 +2,8 @@
 // host's settings shared online, and Oracle and Bandit unlocked from the start.
 #pragma once
 #include "../common/modbase.h"
+#include <string>
+#include <vector>
 
 // ---- settings (settings.cpp, dmfd_mod.ini in the mod's folder) ----
 enum Kind { K_TAKEN, K_DEALT, K_ENEMY_HP, K_BOSS_HP, K_EXP, K_GOLD, K_RARE, K_COUNT };
@@ -52,8 +54,12 @@ struct Settings {
 
 extern const char* const KIND_KEYS[K_COUNT];   // ini names
 extern const bool KIND_COMBAT[K_COUNT];        // vanilla in co-op for now
-extern const char* const PRESET_NAMES[];       // ..., "Custom"
-extern const int PRESET_COUNT;                 // including Custom
+// Presets: the built-in ones (Vanilla, Light, Easy, Story), then preset files
+// (mods\Rebalance\presets\*.ini and rebalance.ini in any switched-on mod's folder), then "Custom".
+std::vector<std::string> PresetNames();
+// A preset file's preset; from = where it came from (e.g. "mods\Foo\rebalance.ini").
+bool PresetIsFile(const char* name, std::string* from = nullptr);
+int SettingsRefreshPresets();  // read the preset files again (read once at start-up); how many there are
 
 // Live multipliers as 16.16 fixed point, read by the hooks: [0] = co-op, [1] = solo.
 extern volatile int32_t g_fix[2][K_COUNT];

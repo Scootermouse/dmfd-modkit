@@ -1392,7 +1392,7 @@ def text_changes(tables):
 
 
 def write_package(info, package, assets, files):
-    """build/package/<folder>: mod.ini + data/ (package.json, assets, pictures) [+ effects.txt]."""
+    """build/package/<folder>: mod.ini + data/ (package.json, assets, pictures) [+ effects.txt, rebalance.ini]."""
     import json
     import shutil
     out = os.path.join(ROOT, "build", "package", info["folder"])
@@ -1421,6 +1421,11 @@ def write_package(info, package, assets, files):
     if os.path.isfile(effects):
         shutil.copyfile(effects, os.path.join(out, "effects.txt"))
         print("effects.txt included (needs the Effect Tweaks code mod)")
+    # mod\rebalance.ini: a preset for the Rebalance code mod (its Balance tab lists it)
+    preset = os.path.join(MOD, "rebalance.ini")
+    if os.path.isfile(preset):
+        shutil.copyfile(preset, os.path.join(out, "rebalance.ini"))
+        print("rebalance.ini included (a preset for the Rebalance code mod, 0.20 or newer)")
     with open(os.path.join(out, "mod.ini"), "w", encoding="utf-8") as f:
         f.write("; A data mod for the DMFD mod loader, made with Build mod.\n[mod]\n")
         for k in ("name", "version", "author", "description", "license"):
@@ -1441,8 +1446,9 @@ def install_package(out, folder):
                 enabled = line.strip()[8:]
     if os.path.isdir(os.path.join(dst, "data")):
         shutil.rmtree(os.path.join(dst, "data"))
-    if os.path.isfile(os.path.join(dst, "effects.txt")):  # (gone from the mod: gone from the game)
-        os.remove(os.path.join(dst, "effects.txt"))
+    for extra in ("effects.txt", "rebalance.ini"):  # (gone from the mod: gone from the game)
+        if os.path.isfile(os.path.join(dst, extra)):
+            os.remove(os.path.join(dst, extra))
     shutil.copytree(out, dst, dirs_exist_ok=True)
     if enabled is not None:
         text = open(ini, encoding="utf-8").read().replace("enabled=1", "enabled=" + enabled)

@@ -2,7 +2,7 @@
 #include "mod.h"
 
 const char MOD_NAME_STR[] = "Rebalance";
-const char MOD_VERSION_STR[] = "0.19";
+const char MOD_VERSION_STR[] = "0.20";
 
 static volatile LONG g_patchState;  // 0 = not yet, 1 = in progress, 2 = done
 

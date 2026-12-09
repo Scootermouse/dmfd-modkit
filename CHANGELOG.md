@@ -1,8 +1,25 @@
 # Changelog
 
-## 0.14 (2026-12-08): Damage Meter, community mods
+## 0.14 (2026-12-09): Damage Meter, Rebalance preset files, community mods
 
-Online, 0.14 and 0.13 players can play together: nothing that must match online changed.
+Online, with Rebalance switched on, everyone in a room needs Rebalance 0.20 (0.13 has 0.19; the
+game says what differs when joining). Without it, 0.14 and 0.13 players can play together.
+
+- **Rebalance 0.20: preset files.** The Balance tab's presets are now a drop-down that also lists
+  preset files: any `.ini` in `mods\Rebalance\presets` (Open folder is next to the drop-down), and
+  a `rebalance.ini` in the folder of any switched-on mod, so a mod can ship its own balance,
+  per-class damage included. Picking one copies its Balance, Classes and Witch values in; changing
+  any makes it Custom. Refresh looks for preset files again. How to write one:
+  `mods\Rebalance\README.txt`. Online the host's numbers are sent as before, so other players
+  don't need the file.
+- **Build mod:** a mod's `mod\rebalance.ini` ships with it as a Rebalance preset.
+- **Fix (Build mod): effects that have an equipment and a consumable version** (e.g.
+  `RESIST_BAD_STATUS`) are now written as the right one for the item. An accessory used to get the
+  consumable version, which crashed the game when its description was shown (inventory, shop
+  Upgrade menu). Mods built with older tools that use such an effect: rebuild them.
+- Build mod accepts an item's own sprite and palette values even when they point at DLC files
+  (DLC Addon palettes, Dagger of Thieves).
+- `all_items.csv` shows each effect's extra number (`effect1_extra`), documented in the guide.
 
 - **New: Damage Meter 0.6 (prototype).** How much damage each party member has dealt, for the quest
   and for each boss fight: damage, share, damage per second, hits per attack and crit rate, plus a
