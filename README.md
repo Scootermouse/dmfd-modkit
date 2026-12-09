@@ -26,6 +26,9 @@ the game's own files.
   - **Co-op Diagnostics** (beta): records how enemies and bosses stay in sync online (messages,
     boss HP and who controls each boss, frame times) so co-op problems can be measured. Changes
     nothing in the game; only you need it. In game: Insert → Co-op Diagnostics → Save report.
+  - **Damage Meter** (prototype): how much damage each party member has dealt, per quest and per
+    boss fight (damage, share, DPS, hits per attack, crit rate), in a window that stays on screen,
+    plus a damage log. Read from the game's own battle Log; changes nothing, only you need it.
 
 **For modders** (the modding tools: Mod Manager → Build a mod → Get the modding tools; they bring
 their own Python)

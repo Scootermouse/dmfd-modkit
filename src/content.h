@@ -2,7 +2,7 @@
 #include <windows.h>
 #include <cstdint>
 
-#define CONTENT_VERSION "0.13"
+#define CONTENT_VERSION "0.14"
 
 void Log(const char* fmt, ...);
 // Hooks are installed one at a time across the loader and every mod (a named mutex per game

@@ -17,7 +17,7 @@ namespace DmfdManager
 {
     partial class MainWindow : Window
     {
-        public const string Version = "0.13";
+        public const string Version = "0.14";
         readonly Grid root = new Grid();
         readonly StackPanel nav = new StackPanel();
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

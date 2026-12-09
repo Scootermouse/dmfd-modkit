@@ -1,7 +1,7 @@
 Dragon Marked for Death - Mod Kit {version}
 ==========================================
 
-An unofficial, fan-made mod kit: a mod loader, a Mod Manager and five
+An unofficial, fan-made mod kit: a mod loader, a Mod Manager and six
 mods, without changing any of the game's own files.
 
 WORK IN PROGRESS: this is a pre-release. Expect rough edges, and please
@@ -18,6 +18,9 @@ report problems: https://github.com/Scootermouse/dmfd-modkit/issues
 - Co-op Diagnostics (beta): records how enemies and bosses stay in sync
   online, to measure co-op problems. Changes nothing in the game; see
   mods\CoopDiag\README.txt.
+- Damage Meter (prototype): how much damage each party member has dealt,
+  per quest and per boss fight, in a window that stays on screen. Changes
+  nothing in the game; see mods\DamageMeter\README.txt.
 
 Only Co-op Diagnostics starts switched on, so you can play online with
 players who have no mods. Switch the others on in the Mod Manager (Mods

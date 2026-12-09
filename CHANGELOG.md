@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.14 (2026-12-08): Damage Meter, community mods
+
+Online, 0.14 and 0.13 players can play together: nothing that must match online changed.
+
+- **New: Damage Meter 0.6 (prototype).** How much damage each party member has dealt, for the quest
+  and for each boss fight: damage, share, damage per second, hits per attack and crit rate, plus a
+  damage log. It reads the game's own battle Log, changes nothing in the game, and only you need
+  it. It starts switched off: switch it on in the Mod Manager's Mods page.
+  - Its window stays on screen and lets clicks through while the menu is closed. With the menu
+    open (Insert) you can move and resize it and use its Options (opacity, text size, columns);
+    Copy puts the table on the clipboard.
+  - Not counted: poison, burn and other damage over time, which the game's Log doesn't list either.
+- **Community mods:** mods by anyone can now be listed on the Mod Manager's Browse page. Modders
+  send their mod's source (a pull request, the "Submit a mod" form on GitHub, or Discord); it's
+  reviewed and built by the Mod Kit project, and players download that build. See
+  [docs/submitting-mods.md](docs/submitting-mods.md). For now: data mods.
+- **For code mod makers: menu API 4.** `addOverlay` lets a mod keep its own window on screen
+  (drawn every frame, menu open or not), and `useText` adds characters the menu's font lacks
+  (beyond Latin letters, e.g. Japanese player names) from Windows' fonts. See
+  `codemods/common/dmfd_mod_api.h`. Mods using them need the 0.14 loader.
+- "Install into the game folder" (the Mod Manager in an unzipped kit) also updates the Mod Manager
+  and its mod list.
+
 ## 0.13 (2026-12-05): co-op beta, logs safe to share, Witch Dragon Surge
 
 A beta for testing online play. Online, everyone in a room needs Rebalance 0.19 (0.12 players have
