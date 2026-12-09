@@ -14,7 +14,7 @@
 #pragma once
 #include <cstdint>
 
-#define DMFD_API_VERSION 3  // 2: inOnlineRoom; 3: addFrameDraw
+#define DMFD_API_VERSION 4  // 2: inOnlineRoom; 3: addFrameDraw; 4: addOverlay, useText
 
 struct DmfdApi {
     int apiVersion;              // DMFD_API_VERSION the loader was built with
@@ -37,6 +37,17 @@ struct DmfdApi {
     // The device's state is saved before and restored after, so a mod may change any state.
     // API 3+.
     void (*addFrameDraw)(void (*draw)(void* device, void* user), void* user);
+
+    // API 4+. Registers a function the loader calls every frame inside its ImGui frame, whether
+    // the menu is open or not, so a mod can keep a window on screen (point the mod's ImGui at the
+    // loader's context first, as for tabs). While the menu is closed the game gets all input and
+    // ImGui gets none: draw the window with ImGuiWindowFlags_NoInputs then (see menuOpen); while
+    // it's open, the player can move and resize it.
+    void (*addOverlay)(const char* modName, void (*draw)(void* user), void* user);
+    // API 4+. Text (UTF-8) a mod is about to show. The menu's font starts with Latin letters only;
+    // characters it lacks are added from Windows' fonts (Segoe UI, then Japanese, Chinese and
+    // Korean ones) before a later frame. Cheap to call often: each character is looked at once.
+    void (*useText)(const char* utf8);
 };
 
 using DmfdModStartFn = void (*)(const DmfdApi*);

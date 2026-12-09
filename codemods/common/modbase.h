@@ -37,6 +37,14 @@ private:
 };
 // Add a tab to the in-game menu. draw runs inside the menu window with ImGui ready to use.
 void AddMenuTab(const char* tab, void (*draw)());
+// A window drawn every frame, menu open or not (loader API 4; false on an older loader). draw
+// runs with ImGui ready, outside any window: it makes its own (NoInputs while !MenuOpen()).
+bool AddOverlay(void (*draw)());
+bool LoaderHasOverlays();  // the loader can show overlays (API 4)
+bool MenuOpen();
+// Text about to be shown that may hold letters outside Latin-1 (player names): the loader adds
+// them to its font (API 4; no effect on older loaders).
+void UseText(const char* utf8);
 
 extern const char MOD_NAME_STR[];     // defined by each mod, e.g. "Rebalance"
 extern const char MOD_VERSION_STR[];  // e.g. "0.16" (keep in step with its mod.ini)

@@ -134,6 +134,38 @@ static void Register(const Tab& t)
     g_api->addTab(MOD_NAME_STR, t.name, DrawThunk, (void*)t.draw);
 }
 
+static std::vector<void (*)()> g_pendingOverlays;
+
+static void RegisterOverlay(void (*draw)())
+{
+    if (g_api->imguiVersion != IMGUI_VERSION_NUM) {
+        Log("menu: the loader's ImGui is %d, this mod's is %d; its overlay is left out", g_api->imguiVersion,
+            IMGUI_VERSION_NUM);
+        return;
+    }
+    g_api->addOverlay(MOD_NAME_STR, DrawThunk, (void*)draw);
+}
+
+bool LoaderHasOverlays() { return g_api && g_api->apiVersion >= 4 && g_api->addOverlay; }
+
+bool AddOverlay(void (*draw)())
+{
+    if (!g_api) {
+        g_pendingOverlays.push_back(draw);  // registered once the loader hands over its API
+        return true;
+    }
+    if (!LoaderHasOverlays()) return false;
+    RegisterOverlay(draw);
+    return true;
+}
+
+bool MenuOpen() { return g_api && g_api->menuOpen(); }
+
+void UseText(const char* utf8)
+{
+    if (utf8 && g_api && g_api->apiVersion >= 4 && g_api->useText) g_api->useText(utf8);
+}
+
 void AddMenuTab(const char* tab, void (*draw)())
 {
     Tab t{tab, draw};
@@ -148,6 +180,10 @@ extern "C" __declspec(dllexport) void DmfdModStart(const DmfdApi* api)
     Log("mod loader %s, menu API %d", api->loaderVersion, api->apiVersion);
     for (const Tab& t : g_pending) Register(t);
     g_pending.clear();
+    for (auto d : g_pendingOverlays)
+        if (LoaderHasOverlays()) RegisterOverlay(d);
+        else Log("menu: the loader is older than menu API 4; this mod's on-screen window is off");
+    g_pendingOverlays.clear();
     g_hookBatch = true;
     ModGameReady();
     g_hookBatch = false;
