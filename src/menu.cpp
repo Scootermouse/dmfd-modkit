@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include "imgui.h"
 #include "imgui_impl_dx9.h"
 #include "imgui_impl_win32.h"
@@ -206,6 +207,138 @@ static void RunFrameDraws(IDirect3DDevice9* dev)
     if (sb) { sb->Apply(); sb->Release(); }
 }
 
+// Mods' overlays (API 4): drawn inside the ImGui frame every frame, menu open or not.
+static std::vector<Tab> g_overlays;  // same shape as a tab; guarded by g_tabLock
+static void ApiAddOverlay(const char* mod, void (*draw)(void*), void* user)
+{
+    if (!draw) return;
+    EnterCriticalSection(&g_tabLock);
+    g_overlays.push_back({g_starting, "overlay", draw, user});
+    LeaveCriticalSection(&g_tabLock);
+    Log("menu: %s added an on-screen window", mod);
+}
+
+// ---- characters beyond Latin-1 (API 4, useText) ----
+// The font is built with Latin-1 only (a full Japanese/Chinese/Korean set would be a texture of
+// tens of MB and a slow start). Characters mods are about to show are collected here and added
+// from Windows' fonts by rebuilding the font texture before the next frame; each character is
+// looked at once, so a name costs one rebuild the first time it's seen.
+static CRITICAL_SECTION g_glyphLock;
+static std::vector<ImWchar> g_glyphsWanted;  // every character asked for (sorted), added or not
+static bool g_glyphsNew;                     // some not yet in the font
+static float g_fontSize;
+static const int MAX_GLYPHS = 6000;
+
+static bool Utf8Next(const unsigned char*& p, unsigned* cp)
+{
+    unsigned c = *p;
+    if (!c) return false;
+    int n = c < 0x80 ? 0 : (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : -1;
+    p++;
+    if (n < 0) {
+        *cp = 0xFFFD;
+        return true;
+    }
+    unsigned v = n ? c & (0x3F >> n) : c;
+    for (int i = 0; i < n; i++, p++) {
+        if ((*p & 0xC0) != 0x80) {
+            *cp = 0xFFFD;
+            return true;
+        }
+        v = v << 6 | (*p & 0x3F);
+    }
+    *cp = v;
+    return true;
+}
+
+static void ApiUseText(const char* utf8)
+{
+    if (!utf8) return;
+    EnterCriticalSection(&g_glyphLock);
+    for (const unsigned char* p = (const unsigned char*)utf8; *p;) {
+        unsigned cp;
+        if (!Utf8Next(p, &cp)) break;
+        if (cp <= 0xFF || cp > 0xFFFF || cp == 0xFFFD) continue;  // Latin-1 is always there; ImWchar is 16-bit
+        auto it = std::lower_bound(g_glyphsWanted.begin(), g_glyphsWanted.end(), (ImWchar)cp);
+        if (it != g_glyphsWanted.end() && *it == cp) continue;
+        if ((int)g_glyphsWanted.size() >= MAX_GLYPHS) break;
+        g_glyphsWanted.insert(it, (ImWchar)cp);
+        g_glyphsNew = true;
+    }
+    LeaveCriticalSection(&g_glyphLock);
+}
+
+// Builds the font: Segoe UI with Latin-1, plus the wanted characters from Segoe UI and the
+// Japanese, Chinese and Korean system fonts that exist (the first font that has a character
+// gives it). The files' data is let go after the build. Render thread, outside a frame.
+static void BuildFonts()
+{
+    // One font per script, the first that exists: Segoe UI (Greek, Cyrillic, ...), Japanese,
+    // Chinese (for characters the Japanese font lacks) and Korean. A script's fonts are only
+    // read when a wanted character is in it.
+    static const char* const GROUPS[4][4] = {{"segoeui.ttf"},
+                                             {"YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"},
+                                             {"msyh.ttc", "simsun.ttc"},
+                                             {"malgun.ttf", "gulim.ttc"}};
+    static ImVector<ImWchar> ranges;  // must live until Build
+    ImGuiIO& io = ImGui::GetIO();
+    io.Fonts->Clear();
+    char path[MAX_PATH];
+    bool segoe = GetFileAttributesA("C:\\Windows\\Fonts\\segoeui.ttf") != INVALID_FILE_ATTRIBUTES;
+    float size = segoe ? g_fontSize : 13.0f;
+    if (segoe) io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", size);
+    else io.Fonts->AddFontDefault();
+    io.FontGlobalScale = segoe ? 1.0f : g_fontSize / 13.0f;
+    bool need[4] = {false, false, false, false};
+    EnterCriticalSection(&g_glyphLock);
+    ranges.clear();
+    for (ImWchar c : g_glyphsWanted) {
+        ranges.push_back(c);
+        ranges.push_back(c);
+        bool hangul = (c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F) || (c >= 0xAC00 && c <= 0xD7AF);
+        bool cjk = !hangul && c >= 0x2E80;  // CJK symbols, kana, ideographs, full-width forms
+        need[0] = true;
+        if (hangul) need[3] = true;
+        if (cjk) need[1] = need[2] = true;
+    }
+    g_glyphsNew = false;
+    LeaveCriticalSection(&g_glyphLock);
+    int merged = 0;
+    if (!ranges.empty()) {
+        ranges.push_back(0);
+        ImFontConfig cfg;
+        cfg.MergeMode = true;
+        for (int g = 0; g < 4; g++) {
+            if (!need[g]) continue;
+            for (const char* f : GROUPS[g]) {
+                if (!f) break;
+                sprintf_s(path, "C:\\Windows\\Fonts\\%s", f);
+                if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) continue;
+                if (io.Fonts->AddFontFromFileTTF(path, size, &cfg, ranges.Data)) merged++;
+                break;
+            }
+        }
+    }
+    io.Fonts->Build();
+    // Let go of the font files' bytes (several MB each for the CJK fonts): the next build reads
+    // them again. (Not ClearInputData, which also drops what the mouse cursor is drawn from.)
+    for (ImFontConfig& c : io.Fonts->Sources)
+        if (c.FontData && c.FontDataOwnedByAtlas) {
+            IM_FREE(c.FontData);
+            c.FontData = nullptr;
+            c.FontDataOwnedByAtlas = false;
+        }
+    if (merged) Log("menu: font rebuilt for %d extra character(s), from %d system font(s)", ranges.Size / 2, merged);
+}
+
+static bool GlyphsWaiting()
+{
+    EnterCriticalSection(&g_glyphLock);
+    bool r = g_glyphsNew;
+    LeaveCriticalSection(&g_glyphLock);
+    return r;
+}
+
 static std::string g_gameDirStr;
 static DmfdApi g_api;
 
@@ -215,7 +348,7 @@ const DmfdApi* LoaderApi()
         g_gameDirStr = GameFolder();
         g_api = {DMFD_API_VERSION, IMGUI_VERSION_NUM, CONTENT_VERSION, g_gameDirStr.c_str(),
                  ApiAddTab, ApiContext, ApiAllocators, ApiMenuKey, ApiMenuOpen, ApiFrame, NetInRoom,
-                 ApiAddFrameDraw};
+                 ApiAddFrameDraw, ApiAddOverlay, ApiUseText};
     }
     return &g_api;
 }
@@ -287,10 +420,8 @@ static void Init(IDirect3DDevice9* dev)
     float h = pp.BackBufferHeight ? (float)pp.BackBufferHeight : 720.0f;
     float size = h / 1080.0f * 22.0f;
     if (size < 15.0f) size = 15.0f;
-    if (GetFileAttributesA("C:\\Windows\\Fonts\\segoeui.ttf") != INVALID_FILE_ATTRIBUTES)
-        io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", size);
-    else
-        io.FontGlobalScale = size / 13.0f;
+    g_fontSize = size;
+    BuildFonts();
     ImGui::StyleColorsDark();
     ImGuiStyle& st = ImGui::GetStyle();
     st.WindowRounding = 6.0f;
@@ -355,6 +486,35 @@ static bool SafeDraw(void (*draw)(void*), void* user)
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
+}
+
+// Overlays, every frame. One that crashes is switched off (it would crash every frame).
+static void DrawOverlays()
+{
+    EnterCriticalSection(&g_tabLock);
+    std::vector<Tab> list = g_overlays;
+    LeaveCriticalSection(&g_tabLock);
+    for (size_t i = 0; i < list.size(); i++) {
+        bool ok = SafeDraw(list[i].draw, list[i].user);
+        ImGui::SetCurrentContext(g_ctx);
+        if (ok) continue;
+        Log("menu: the on-screen window of %s crashed; it's off until the game restarts", list[i].folder.c_str());
+        EnterCriticalSection(&g_tabLock);
+        for (size_t k = 0; k < g_overlays.size(); k++)
+            if (g_overlays[k].draw == list[i].draw && g_overlays[k].user == list[i].user) {
+                g_overlays.erase(g_overlays.begin() + k);
+                break;
+            }
+        LeaveCriticalSection(&g_tabLock);
+    }
+}
+
+static bool HaveOverlays()
+{
+    EnterCriticalSection(&g_tabLock);
+    bool r = !g_overlays.empty();
+    LeaveCriticalSection(&g_tabLock);
+    return r;
 }
 
 static void DrawTab(const Tab& t)
@@ -530,8 +690,14 @@ static HRESULT STDMETHODCALLTYPE h_present(IDirect3DDevice9* dev, const RECT* a,
         bool toast = GetTickCount64() < g_toastUntil;
         std::string notice = NoticeNow();
         if (notice.empty() || g_open) g_noticeRect[2] = 0;  // nothing to click
-        if (g_open || toast || !notice.empty()) {
+        bool overlays = HaveOverlays();
+        if (g_open || toast || !notice.empty() || overlays) {
             ImGui::SetCurrentContext(g_ctx);
+            if (GlyphsWaiting()) {  // new characters for the font: rebuild it between frames
+                BuildFonts();
+                ImGui_ImplDX9_InvalidateDeviceObjects();
+                ImGui_ImplDX9_CreateDeviceObjects();
+            }
             for (auto& m : q) ImGui_ImplWin32_WndProcHandler(g_hwnd, m.m, m.w, m.l);
             // Draw our own cursor only where the game hides Windows' (it does in
             // some modes); drawing it over a visible one leaves a lagging double.
@@ -540,6 +706,7 @@ static HRESULT STDMETHODCALLTYPE h_present(IDirect3DDevice9* dev, const RECT* a,
             ImGui_ImplDX9_NewFrame();
             ImGui_ImplWin32_NewFrame();
             ImGui::NewFrame();
+            if (overlays) DrawOverlays();
             if (g_open) DrawMenu();
             else if (toast) DrawToast();
             if (!notice.empty() && !g_open) DrawNotice(notice);
@@ -602,6 +769,7 @@ void MenuInit()
 {
     InitializeCriticalSection(&g_qLock);
     InitializeCriticalSection(&g_tabLock);
+    InitializeCriticalSection(&g_glyphLock);
     LoadMenuKey();
     CreateThread(nullptr, 0, HookThread, nullptr, 0, nullptr);
 }
