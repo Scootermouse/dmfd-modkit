@@ -82,6 +82,7 @@ static void __stdcall HpStub();
 
 // ---- who hit whom ----
 volatile int32_t g_classFix[2][2][CLS_COUNT];
+volatile int32_t g_classTypeFix[2][DT_COUNT][CLS_COUNT];
 
 // cPlWork00..05 (PLAYER_VTABLES[1..6]), or -1.
 static int PlayerClass(const void* obj)
@@ -245,12 +246,22 @@ static void LogWitchOnPlayer(uint8_t* atk, int dmg)
 }
 #endif
 
+// DT_* for a hit, or -1 for fixed damage (flag 8 alone). The game's damage dispatcher (0xCC4560)
+// marks the path it took in the hit result's flags at +34h: 1 physical, 2 magic, 4 Holy. Weapon
+// effects that move attacks to another path (MAGIC_WEAPON, PHYSICS_MAGIC) are already in it.
+static int DamageType(const uint8_t* result)
+{
+    uint32_t f = *(const uint32_t*)(result + 0x34);
+    return f & 1 ? DT_PHYSICAL : f & 2 ? DT_MAGIC : f & 4 ? DT_HOLY : -1;
+}
+
 // Final hit damage, before the popup and the HP loss. Players take K_TAKEN and
 // their class's taken; enemies and bosses take K_DEALT and the attacker's
-// class's dealt; then the game's "at least 1" clamp. callerEbp is the hit
-// handler's frame, which holds the attacker at [ebp-60h].
-static int __stdcall HitDamage(uint8_t* target, int dmg, uint8_t* callerEbp)
+// class's dealt, all of it and for the hit's damage type; then the game's "at least 1"
+// clamp. callerEbp is the hit handler's frame, which holds the attacker at [ebp-60h].
+static int __stdcall HitDamage(uint8_t* target, const uint8_t* result, uint8_t* callerEbp)
 {
+    int dmg = *(const int*)(result + 0x24);
     bool solo = IsSolo();
     int c = PlayerClass(target);
     if (c >= 0) {
@@ -267,11 +278,15 @@ static int __stdcall HitDamage(uint8_t* target, int dmg, uint8_t* callerEbp)
             uint8_t* atk = *(uint8_t**)(callerEbp - 0x60);
             c = AttackerClass(atk);
             if (c >= 0) {
-                static volatile LONG logged[CLS_COUNT];
+                static volatile LONG logged[CLS_COUNT][DT_COUNT + 1];
                 int before = dmg;
-                dmg = Mul(dmg, g_classFix[solo][0][c]);
-                if (!InterlockedExchange(&logged[c], 1))
-                    Log("class balance: first %s hit this session, %d -> %d", CLASS_NAMES[c], before, dmg);
+                int t = DamageType(result);
+                int32_t typeFix = t < 0 ? 65536 : g_classTypeFix[solo][t][c];
+                dmg = Mul(dmg, Mul(g_classFix[solo][0][c], typeFix));  // (one rounding: 0.8 x 1.25 is exactly 1)
+                if (!InterlockedExchange(&logged[c][t < 0 ? DT_COUNT : t], 1))
+                    Log("class balance: first %s %s hit this session, %d -> %d (x%.2f all, x%.2f %s)", CLASS_NAMES[c],
+                        t < 0 ? "fixed-damage" : DT_NAMES[t], before, dmg, g_classFix[solo][0][c] / 65536.0,
+                        typeFix / 65536.0, t < 0 ? "fixed" : DT_NAMES[t]);
             }
             if (c == 3) dmg = Mul(dmg, WitchFix(atk, solo, gameDmg, dmg));  // Witch (and classes on her moves)
         }
@@ -530,7 +545,7 @@ static __declspec(naked) void __stdcall HpStub()
     }
 }
 
-// Replaces the min-1 clamp at the end of the damage finalizer (ebx = hit info, [ebp-10h] = target).
+// Replaces the min-1 clamp at the end of the damage finalizer (ebx = hit result, [ebp-10h] = target).
 static __declspec(naked) void DmgStub()
 {
     __asm {
@@ -538,7 +553,7 @@ static __declspec(naked) void DmgStub()
         push ecx
         push edx
         push dword ptr [ebp]
-        push dword ptr [ebx + 24h]
+        push ebx
         push dword ptr [ebp - 10h]
         call HitDamage
         mov [ebx + 24h], eax

@@ -76,7 +76,7 @@ static void DrawBalanceTab()
                     s.customCoop = s.coopHost;
                 } else if (!file && PresetIsFile(s.preset)) {
                     // From a preset file to a built-in preset: the file's Classes and Witch values go too.
-                    for (int c = 0; c < CLS_COUNT; c++) s.classes.dealt[c] = s.classes.taken[c] = 1.0f;
+                    s.classes = ClassVanilla();
                     s.witch = WitchVanilla();
                 }
                 strcpy_s(s.preset, name);
@@ -204,8 +204,42 @@ static void DrawClassesTab()
         }
         ImGui::EndTable();
     }
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Damage dealt by type");
+    ImGui::TextDisabled("On top of Damage dealt above.");
+    if (ImGui::BeginTable("clstype", 1 + DT_COUNT, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+        static const char* const TYPE_TIPS[DT_COUNT] = {
+            "Physical damage: most weapon attacks.",
+            "Magic damage: spells, and attacks with weapons that deal magical damage.",
+            "Holy damage.",
+        };
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+        for (int t = 0; t < DT_COUNT; t++) ImGui::TableSetupColumn(DT_NAMES[t], ImGuiTableColumnFlags_WidthStretch, 1.2f);
+        ImGui::TableHeadersRow();
+        for (int c = 0; c < CLS_COUNT; c++) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(CLASS_NAMES[c]);
+            for (int t = 0; t < DT_COUNT; t++) {
+                ImGui::TableNextColumn();
+                float& v = s.classes.dealtType[t][c];
+                char fmt[32];
+                if (hostRules) sprintf_s(fmt, "x%%.2f  (x%.2f)", net.hostClasses.dealtType[t][c]);
+                else strcpy_s(fmt, "x%.2f");
+                ImGui::PushID(c * DT_COUNT + t);
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (ImGui::SliderFloat("##v", &v, 0.25f, 4.0f, fmt)) changed = true;
+                if (ImGui::IsItemDeactivatedAfterEdit()) commit = true;
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s\n%s in total: x%.2f (Damage dealt x%.2f, %s x%.2f).\nCtrl+click to type a value.",
+                                      TYPE_TIPS[t], CLASS_NAMES[c], s.classes.dealt[c] * v, s.classes.dealt[c], DT_NAMES[t], v);
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndTable();
+    }
     if (ImGui::Button("Reset all to x1.00")) {
-        for (int c = 0; c < CLS_COUNT; c++) s.classes.dealt[c] = s.classes.taken[c] = 1.0f;
+        s.classes = ClassVanilla();
         changed = commit = true;
     }
     if (changed || commit) LeaveFilePreset(s);

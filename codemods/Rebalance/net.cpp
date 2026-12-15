@@ -15,7 +15,9 @@
 
 static const int GAMEMODE_SHIFT = 0;  // the loader separates rooms now
 static const char MOD_KEY[] = "dmfdmod";
-static const int NET_VERSION = 4;  // 3: + the Witch spell table, 4: + Dragon Surge and DP gain  // bump when the synced settings change meaning
+// Bump when the synced settings change. 3: + the Witch spell table, 4: + Dragon Surge and DP gain,
+// 5: + damage dealt by type per class
+static const int NET_VERSION = 5;
 
 // ISteamMatchmaking009 vtable slots
 enum { MM_ADD_NUM_FILTER = 6, MM_JOIN = 14, MM_LEAVE = 15, MM_NUM_MEMBERS = 17, MM_MEMBER_BY_INDEX = 18,
@@ -65,6 +67,9 @@ static void HostPayload(char* out, int n)
                        s.coopHost.m[K_ENEMY_HP], s.coopHost.m[K_BOSS_HP]);
     for (int c = 0; c < CLS_COUNT; c++)
         len += snprintf(out + len, n - len, "|%.3f|%.3f", s.classes.dealt[c], s.classes.taken[c]);
+    for (int c = 0; c < CLS_COUNT; c++)
+        for (int t = 0; t < DT_COUNT; t++)
+            len += snprintf(out + len, n - len, "|%.3f", s.classes.dealtType[t][c]);
     for (int sp = 0; sp < WS_COUNT; sp++)
         for (int m = 0; m < WM_COUNT; m++)
             for (int l = 0; l < WL_COUNT; l++)
@@ -76,11 +81,12 @@ static void HostPayload(char* out, int n)
 enum { WITCH_VALUES = WS_COUNT * WM_COUNT * WL_COUNT + 6 };
 static const int PAYLOAD_MAX = 1024;
 
-// "version|taken|dealt|enemy|boss", dealt|taken per class, then the Witch table
+// "version|taken|dealt|enemy|boss", dealt|taken per class, physical|magic|Holy dealt per class,
+// then the Witch table
 // (spell, type, level order), the familiar, Regen and Dragon Surge (start, drain, cast) and DP gain.
 static bool ParsePayload(const char* p, Profile& host, ClassBal& cls, WitchBal& witch)
 {
-    float v[4 + 2 * CLS_COUNT + WITCH_VALUES];
+    float v[4 + (2 + DT_COUNT) * CLS_COUNT + WITCH_VALUES];
     char* end;
     if (strtol(p, &end, 10) != NET_VERSION) return false;
     for (float& f : v) {
@@ -98,6 +104,8 @@ static bool ParsePayload(const char* p, Profile& host, ClassBal& cls, WitchBal& 
         cls.taken[c] = v[5 + 2 * c];
     }
     const float* w = v + 4 + 2 * CLS_COUNT;
+    for (int c = 0; c < CLS_COUNT; c++)
+        for (int t = 0; t < DT_COUNT; t++) cls.dealtType[t][c] = *w++;
     for (int sp = 0; sp < WS_COUNT; sp++)
         for (int m = 0; m < WM_COUNT; m++)
             for (int l = 0; l < WL_COUNT; l++) witch.f[sp][m][l] = *w++;
@@ -287,6 +295,10 @@ void NetPoll()
         for (int c = 0; c < CLS_COUNT; c++)
             if (ns.hostClasses.dealt[c] != 1.0f || ns.hostClasses.taken[c] != 1.0f)
                 Log("net:   %s dealt %.2f, taken %.2f", CLASS_NAMES[c], ns.hostClasses.dealt[c], ns.hostClasses.taken[c]);
+        for (int c = 0; c < CLS_COUNT; c++)
+            for (int t = 0; t < DT_COUNT; t++)
+                if (ns.hostClasses.dealtType[t][c] != 1.0f)
+                    Log("net:   %s %s dealt %.2f", CLASS_NAMES[c], DT_NAMES[t], ns.hostClasses.dealtType[t][c]);
         logged = ns.host;
         loggedCls = ns.hostClasses;
     }

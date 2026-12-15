@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Rebalance 0.21: damage dealt by type.** The Classes tab has three more multipliers per class,
+  Physical, Magic and Holy, on top of Damage dealt. Existing settings and presets work as before.
+  In presets: `<class>_dealt_physical`, `<class>_dealt_magic`, `<class>_dealt_holy`. Online, with
+  Rebalance switched on, everyone in a room needs Rebalance 0.21.
+
 ## 0.14 (2026-12-09): Damage Meter, Rebalance preset files, community mods
 
 Online, with Rebalance switched on, everyone in a room needs Rebalance 0.20 (0.13 has 0.19; the
