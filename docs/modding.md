@@ -428,8 +428,8 @@ Any other game text: one row per line of text, with columns `file`, `label`, `va
 
 ### Playing online with your mod
 
-- A mod with nothing but `recipes.csv`, `item_exchange.csv`, `drops.csv`, `text.csv`, `icons` and `palettes` works in **any** online room, modded or not: other players don't need it, and the Mod Manager marks it ANY ROOM (0.15 or newer).
-- As soon as the mod also has something else (items, sprites, layout, stages, a class), everyone in the room needs the same version, and you only meet players who have it.
+- A mod with nothing but `recipes.csv`, `item_exchange.csv`, `drops.csv`, `text.csv`, `icons` and `palettes` works in **any** online room, modded or not: other players don't need it, and the Mod Manager marks it VANILLA COMPATIBLE (0.15 or newer).
+- As soon as the mod also has something else (items, sprites, layout, stages, a class), everyone in the room needs the same version, and you only meet players who have it. The Mod Manager marks it MODDED ONLY.
 - Chests give each player an item from their own game's list, so a mod's `drops.csv` only changes your own loot.
 - The game sends your character's and weapons' colors to the other players, so they see your recolored character even without the mod.
 

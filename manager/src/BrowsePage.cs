@@ -189,18 +189,14 @@ namespace DmfdManager
             var tagRow = Ui.Row();
             tagRow.Margin = new Thickness(0, 10, 0, 0);
             foreach (string t in m.tags) tagRow.Children.Add(Ui.Tag(t.ToUpperInvariant(), Theme.Muted, Theme.Line));
-            if ((m.online ?? "") == "any")
-            {
-                var any = Ui.Tag("ANY ROOM", Theme.Green);
-                any.ToolTip = "Other players don't need it: you can play online in any room with it, modded or not.";
-                tagRow.Children.Add(any);
-            }
+            tagRow.Children.Add(RoomTag((m.online ?? "") == "any"));
             if (m.HasCode)
             {
                 var code = Ui.Tag("PROGRAM", Theme.Gold);
                 code.ToolTip = "Contains a program (a DLL) that runs with the game. Only mods on the approved list are offered here.";
                 tagRow.Children.Add(code);
             }
+            foreach (FrameworkElement t in tagRow.Children) t.Margin = new Thickness(0, 0, 6, 4);  // a gap between wrapped rows
             body.Children.Add(tagRow);
 
             // what you can do with it

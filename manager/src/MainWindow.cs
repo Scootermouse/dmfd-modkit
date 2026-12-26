@@ -678,6 +678,15 @@ namespace DmfdManager
             return sp;
         }
 
+        // Which online rooms a mod works in: any (the unmodded game's too), or only those of players who have it.
+        static Border RoomTag(bool anyRoom)
+        {
+            var tag = anyRoom ? Ui.Tag("VANILLA COMPATIBLE", Theme.Green) : Ui.Tag("MODDED ONLY", Theme.Blue);
+            tag.ToolTip = anyRoom ? "Other players don't need this mod. You can play online with anyone, modded or not."
+                                  : "Everyone in the room needs this mod, in the same version. While it's on, you only see rooms of players who have it too.";
+            return tag;
+        }
+
         UIElement ModRow(List<ModInfo> mods, int i)
         {
             var m = mods[i];
@@ -700,11 +709,10 @@ namespace DmfdManager
                 : "Empty: this mod has nothing in it yet"));
             string meta = "Version " + m.Version + (m.Author != "" ? " · by " + m.Author : "") + (m.License != "" ? " · " + m.License : "") + " · " + m.FileCount + " file(s) · " + Ui.Size(m.SizeBytes);
             var nameLine = Ui.Row(Ui.T(m.Name, 16, Theme.Text, true));
-            if (RoomCheck.AnyRoom(m))
+            if (m.HasData || m.Dll != "")
             {
-                var tag = Ui.Tag("ANY ROOM", Theme.Green);
+                var tag = RoomTag(RoomCheck.AnyRoom(m));
                 tag.Margin = new Thickness(10, 0, 0, 0);
-                tag.ToolTip = "Other players don't need it: you can play online in any room with it, modded or not.";
                 nameLine.Children.Add(tag);
             }
             var nameBlock = Ui.Stack(nameLine, Ui.T(meta, 13, Theme.Muted));
@@ -1175,7 +1183,7 @@ namespace DmfdManager
                 Ui.Gap(12),
                 Ui.Row(Ui.Toggle(RoomCheck.ModdedRooms, on => { RoomCheck.ModdedRooms = on; Notice.Show(on ? "You'll see modded rooms from the next game start." : "Back to the rooms that fit your mods, from the next game start."); },
                                  "Look for modded rooms", "Look for modded rooms")),
-                Ui.T("For players whose mods all work in any room (marked ANY ROOM): see modded rooms instead of vanilla ones. Joining one tells you which mods it needs. With mods that must match online, you see modded rooms anyway.", 13, Theme.Faint),
+                Ui.T("For players whose mods all work in any room (marked VANILLA COMPATIBLE): see modded rooms instead of vanilla ones. Joining one tells you which mods it needs. With mods that must match online, you see modded rooms anyway.", 13, Theme.Faint),
                 Ui.Gap(10),
                 Ui.T("Tip: save your own setup as a profile on the Mods page before changing it, and another for each group you play with. Switching back is then one click.", 14, Theme.Muted))));
 

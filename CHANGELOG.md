@@ -17,7 +17,9 @@ game says what differs when joining). Without it, 0.14 and 0.15 players can play
   In presets: `<class>_dealt_physical`, `<class>_dealt_magic`, `<class>_dealt_holy`. Online, with
   Rebalance switched on, everyone in a room needs Rebalance 0.21.
 - **More mods work in any online room.** A data mod with only shop recipes, chest drops, texts, icons
-  or recolors no longer has to match: other players don't need it. The Mod Manager marks it ANY ROOM.
+  or recolors no longer has to match: other players don't need it.
+- **Mod Manager:** each mod is marked VANILLA COMPATIBLE (play online with anyone; this was ANY ROOM)
+  or MODDED ONLY (everyone in the room needs it).
 - **Build mod: shop recipes** (`recipes.csv`): change, add and remove the black market's exchanges
   and the workshop's special upgrades; and the black market's **Item exchange**
   (`item_exchange.csv`). Example: `examples/RecipeExample`. Mods using them need the 0.15 loader.
