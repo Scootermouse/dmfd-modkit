@@ -13,7 +13,13 @@ struct Profile { float m[K_COUNT]; };
 // Per-class multipliers, on top of the profile's damage dealt/taken. Class
 // index = the game's character type cPlWork00..05.
 enum { CLS_COUNT = 6 };
-struct ClassBal { float dealt[CLS_COUNT], taken[CLS_COUNT]; };
+// The damage path the game itself used for a hit (0xCC4560): weapons are Physical, spells and
+// weapons with MAGIC_WEAPON Magic. dealtType is on top of dealt.
+enum { DT_PHYSICAL, DT_MAGIC, DT_HOLY, DT_COUNT };
+struct ClassBal { float dealt[CLS_COUNT], taken[CLS_COUNT], dealtType[DT_COUNT][CLS_COUNT]; };
+extern const char* const DT_NAMES[DT_COUNT];  // Physical, Magic, Holy
+extern const char* const DT_KEYS[DT_COUNT];   // ini names: <class>_dealt_<type>
+ClassBal ClassVanilla();                      // all 1.0
 extern const char* const CLASS_NAMES[CLS_COUNT];  // Empress, Warrior, Shinobi, Witch, Oracle, Bandit
 extern const char* const CLASS_KEYS[CLS_COUNT];   // ini names
 
@@ -64,6 +70,7 @@ int SettingsRefreshPresets();  // read the preset files again (read once at star
 // Live multipliers as 16.16 fixed point, read by the hooks: [0] = co-op, [1] = solo.
 extern volatile int32_t g_fix[2][K_COUNT];
 extern volatile int32_t g_classFix[2][2][CLS_COUNT];  // [co-op/solo][dealt/taken][class], 16.16
+extern volatile int32_t g_classTypeFix[2][DT_COUNT][CLS_COUNT];  // [co-op/solo][type][class] dealt, 16.16
 extern volatile int32_t g_witchFix[2][WS_COUNT][WM_COUNT][WL_COUNT];  // [co-op/solo]..., 16.16
 extern volatile int32_t g_owlFix[2];
 extern volatile int32_t g_regenFix[2];

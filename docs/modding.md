@@ -396,10 +396,14 @@ damage_taken=0.9
 damage_taken=0.9
 
 ; Classes tab: <class>_dealt and <class>_taken,
-; class = empress, warrior, shinobi, witch, oracle, bandit
+; class = empress, warrior, shinobi, witch, oracle, bandit.
+; On top of <class>_dealt, for one type of damage (Rebalance 0.21 or newer):
+; <class>_dealt_physical, <class>_dealt_magic, <class>_dealt_holy
 [classes]
 witch_dealt=1.4
 warrior_taken=0.8
+empress_dealt=0.8
+empress_dealt_holy=1.25   ; 0.8 x 1.25 = 1: her Holy damage stays as it was
 
 ; Witch tab: <spell>_<type>_<level> (spell = plain, fire, ice, thunder, wind, heal;
 ; type = basic, condense, homing; level = lv1, lv2, lv3), familiar, regen,
@@ -410,6 +414,9 @@ thunder_homing_lv2=1.5
 
 - Values are multipliers (1.0 = the game's), from 0 to 100. Bad values and unknown keys are skipped
   and listed in `mods\Rebalance\mod.log`, so check it after a typo-prone edit.
+- A hit's type is the one the game uses: weapon attacks are physical, or magic if the weapon has
+  `MAGIC_WEAPON`; spells are magic. Rebalance 0.20 ignores the by-type keys (and lists them in its
+  log), so say in your mod's description if your balance needs 0.21.
 - Picking the preset copies its values into the player's settings; changing any of them makes it
   Custom. If your mod is switched off later, the player keeps the values, as Custom.
 - Online, combat values come from the host: the host's numbers are sent to the room, so other

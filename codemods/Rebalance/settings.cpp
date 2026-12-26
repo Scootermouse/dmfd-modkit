@@ -23,6 +23,23 @@ static const Profile PRESETS[] = {
 const char* const CLASS_NAMES[CLS_COUNT] = { "Empress", "Warrior", "Shinobi", "Witch", "Oracle", "Bandit" };
 const char* const CLASS_KEYS[CLS_COUNT] = { "empress", "warrior", "shinobi", "witch", "oracle", "bandit" };
 
+const char* const DT_NAMES[DT_COUNT] = { "Physical", "Magic", "Holy" };
+const char* const DT_KEYS[DT_COUNT] = { "physical", "magic", "holy" };
+
+ClassBal ClassVanilla()
+{
+    ClassBal b;
+    for (float& v : b.dealt) v = 1.0f;
+    for (float& v : b.taken) v = 1.0f;
+    for (auto& t : b.dealtType) for (float& v : t) v = 1.0f;
+    return b;
+}
+
+static void TypeKey(char* out, int n, int c, int t)
+{
+    sprintf_s(out, n, "%s_dealt_%s", CLASS_KEYS[c], DT_KEYS[t]);
+}
+
 const char* const WS_NAMES[WS_COUNT] = { "Plain", "Fire", "Ice", "Thunder", "Wind", "Heal" };
 const char* const WS_KEYS[WS_COUNT] = { "plain", "fire", "ice", "thunder", "wind", "heal" };
 const char* const WM_NAMES[WM_COUNT] = { "Basic", "Condense", "Homing" };
@@ -115,6 +132,8 @@ static const char DEFAULT_INI[] =
     "\n"
     "; Per-class damage, on top of damage_dealt / damage_taken above (1.0 = no change),\n"
     "; e.g. witch_dealt=1.4. Used solo and when you host; in co-op the host's apply.\n"
+    "; <class>_dealt_physical, _dealt_magic and _dealt_holy: only that kind of damage, on top\n"
+    "; of <class>_dealt, e.g. empress_dealt_holy=1.25.\n"
     "[classes]\n"
     "\n"
     "; Witch spells, on top of witch_dealt: <spell>_<type>_<level>, e.g. thunder_homing_lv2=1.5.\n"
@@ -168,6 +187,10 @@ static void ReadValues(const char* path, Values& v, const char* who)
         v.classes.dealt[c] = ReadF(path, "classes", key, 1.0f, who);
         sprintf_s(key, "%s_taken", CLASS_KEYS[c]);
         v.classes.taken[c] = ReadF(path, "classes", key, 1.0f, who);
+        for (int t = 0; t < DT_COUNT; t++) {
+            TypeKey(key, sizeof key, c, t);
+            v.classes.dealtType[t][c] = ReadF(path, "classes", key, 1.0f, who);
+        }
     }
     for (int sp = 0; sp < WS_COUNT; sp++)
         for (int m = 0; m < WM_COUNT; m++)
@@ -198,6 +221,10 @@ static bool KnownKey(const char* sec, const char* key)
             if (!_stricmp(buf, key)) return true;
             sprintf_s(buf, "%s_taken", CLASS_KEYS[c]);
             if (!_stricmp(buf, key)) return true;
+            for (int t = 0; t < DT_COUNT; t++) {
+                TypeKey(buf, sizeof buf, c, t);
+                if (!_stricmp(buf, key)) return true;
+            }
         }
         return false;
     }
@@ -400,10 +427,7 @@ void SettingsResolve(Settings& s)
     NetState net = NetGet();
     for (int k = 0; k < K_COUNT; k++)
         if (KIND_COMBAT[k]) s.coop.m[k] = net.synced ? net.host.m[k] : 1.0f;
-    for (int c = 0; c < CLS_COUNT; c++) {
-        s.classesCoop.dealt[c] = net.synced ? net.hostClasses.dealt[c] : 1.0f;
-        s.classesCoop.taken[c] = net.synced ? net.hostClasses.taken[c] : 1.0f;
-    }
+    s.classesCoop = net.synced ? net.hostClasses : ClassVanilla();
     s.witchCoop = net.synced ? net.hostWitch : WitchVanilla();
 }
 
@@ -417,6 +441,11 @@ static void LogSettings(const Settings& s)
             s.classesCoop.taken[c] != 1.0f)
             Log("  %-13s dealt %.2f taken %.2f  coop dealt %.2f taken %.2f", CLASS_NAMES[c], s.classes.dealt[c],
                 s.classes.taken[c], s.classesCoop.dealt[c], s.classesCoop.taken[c]);
+    for (int c = 0; c < CLS_COUNT; c++)
+        for (int t = 0; t < DT_COUNT; t++)
+            if (s.classes.dealtType[t][c] != 1.0f || s.classesCoop.dealtType[t][c] != 1.0f)
+                Log("  %-13s %s dealt %.2f  coop %.2f", CLASS_NAMES[c], DT_NAMES[t], s.classes.dealtType[t][c],
+                    s.classesCoop.dealtType[t][c]);
     for (int sp = 0; sp < WS_COUNT; sp++)
         for (int m = 0; m < WM_COUNT; m++)
             for (int l = 0; l < WL_COUNT; l++)
@@ -455,6 +484,10 @@ void SettingsSet(const Settings& in, bool save)
         g_classFix[0][1][c] = (int32_t)lround(s.classesCoop.taken[c] * 65536.0);
         g_classFix[1][0][c] = (int32_t)lround(s.classes.dealt[c] * 65536.0);
         g_classFix[1][1][c] = (int32_t)lround(s.classes.taken[c] * 65536.0);
+        for (int t = 0; t < DT_COUNT; t++) {
+            g_classTypeFix[0][t][c] = (int32_t)lround(s.classesCoop.dealtType[t][c] * 65536.0);
+            g_classTypeFix[1][t][c] = (int32_t)lround(s.classes.dealtType[t][c] * 65536.0);
+        }
     }
     for (int sp = 0; sp < WS_COUNT; sp++)
         for (int m = 0; m < WM_COUNT; m++)
@@ -488,6 +521,10 @@ void SettingsSet(const Settings& in, bool save)
             WriteF("classes", key, s.classes.dealt[c]);
             sprintf_s(key, "%s_taken", CLASS_KEYS[c]);
             WriteF("classes", key, s.classes.taken[c]);
+            for (int t = 0; t < DT_COUNT; t++) {
+                TypeKey(key, sizeof key, c, t);
+                WriteF("classes", key, s.classes.dealtType[t][c]);
+            }
         }
         for (int sp = 0; sp < WS_COUNT; sp++)
             for (int m = 0; m < WM_COUNT; m++)

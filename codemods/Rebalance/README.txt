@@ -1,10 +1,10 @@
-Rebalance 0.20 for Dragon Marked for Death
+Rebalance 0.21 for Dragon Marked for Death
 ==========================================
 
 What it is
 ----------
 Multipliers for damage taken and dealt, enemy and boss HP, EXP, gold and rare drops; damage per
-class; every Witch spell on its own, her familiar, Regen, Dragon Surge and DP gain. Open the
+class, also by type (physical, magic, Holy); every Witch spell on its own, her familiar, Regen, Dragon Surge and DP gain. Open the
 in-game menu (Insert) and use the Balance, Classes and Witch tabs. Settings are saved in
 mods\Rebalance\dmfd_mod.ini and apply while the game runs.
 
@@ -46,11 +46,14 @@ keys Rebalance doesn't know, are ignored and listed in mods\Rebalance\mod.log.
   [coop]
   damage_taken=0.9
 
-  ; Classes tab: <class>_dealt / <class>_taken
+  ; Classes tab: <class>_dealt / <class>_taken, and on top of <class>_dealt:
+  ; <class>_dealt_physical / <class>_dealt_magic / <class>_dealt_holy (0.21 or newer)
   ; class = empress, warrior, shinobi, witch, oracle, bandit
   [classes]
   witch_dealt=1.4
   warrior_taken=0.8
+  empress_dealt=0.8
+  empress_dealt_holy=1.25     ; 0.8 x 1.25: her Holy damage stays as it was
 
   ; Witch tab: <spell>_<type>_<level>, familiar, regen, surge_start, surge_drain,
   ; surge_cast, dp_gain. spell = plain, fire, ice, thunder, wind, heal;
@@ -58,6 +61,10 @@ keys Rebalance doesn't know, are ignored and listed in mods\Rebalance\mod.log.
   [witch]
   thunder_homing_lv2=1.5
   surge_drain=0.8
+
+The game decides a hit's type: weapon attacks are physical, unless the weapon deals magical
+damage (MAGIC_WEAPON); spells are magic. Hits with fixed damage have no type and only use
+<class>_dealt. For the Witch, her Witch tab values multiply on top.
 
 Balance keys: damage_taken, damage_dealt, enemy_hp, boss_hp, exp, gold, rare_drops.
 Preset files are read when the game starts. After switching a mod on or off, or editing a
