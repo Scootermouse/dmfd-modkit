@@ -5,7 +5,8 @@ mod). Mods are combined in load order (mods\\order.txt first, then alphabeticall
 mods change the same thing, the one later in the order is used and a warning says so.
 
 - Files only one mod has (bodies, palettes, weapon pictures) are copied as they are.
-- Text is merged entry by entry, items line by line (by item), chest drops by table and item.
+- Text is merged entry by entry, items line by line (by item), chest drops by table and item,
+  recipes by name, item exchanges by their two items.
 - New icons and extra classes are numbered here, never by modders: icons in a fixed order,
   classes by their unique id (see build_mod.number_classes), so everyone with the same mods
   gets the same numbers.
@@ -111,6 +112,11 @@ def item_key(line):
     return t[1] if t and t[0] == "new" and len(t) > 1 else (t[0] if t else "")
 
 
+def recipe_key(line):
+    t = line.split()
+    return t[1] if t[0] in ("new", "remove") else t[0]
+
+
 def combine():
     bm.problems.clear()
     mods = data_mods()
@@ -119,6 +125,8 @@ def combine():
     tables, text_owner = {}, {}
     items, item_owner = {}, {}
     drops, drop_owner = {}, {}
+    recipes, recipe_owner = {}, {}
+    exchange, exchange_owner = {}, {}
     layout_rows = []
     defs, def_owner = {}, {}
     icon_srcs = []  # (folder, local number, png path)
@@ -188,6 +196,18 @@ def combine():
                 warnings.append("%s and %s both change the drop %s; using %s's" % (drop_owner[key], name, " ".join(key), name))
             drop_owner[key] = name
             drops[key] = line
+        for line in pkg.get("recipes", []):
+            key = recipe_key(line)
+            if key in recipe_owner and recipe_owner[key] != name:
+                warnings.append("%s and %s both change the recipe %s; using %s's" % (recipe_owner[key], name, key, name))
+            recipe_owner[key] = name
+            recipes[key] = line
+        for line in pkg.get("item_exchange", []):
+            key = " for ".join(line.split()[1::-1])  # "<given> for <got>"
+            if key in exchange_owner and exchange_owner[key] != name:
+                warnings.append("%s and %s both change the item exchange %s; using %s's" % (exchange_owner[key], name, key, name))
+            exchange_owner[key] = name
+            exchange[key] = line
         layout_rows += [[rn(r[0])] + r[1:] for r in pkg.get("layout", [])]
         for d in pkg.get("classes", []):
             d = dict(d)
@@ -229,6 +249,10 @@ def combine():
         files["classes.txt"] = ("\n".join(class_lines) + "\n").encode()
     if drops:
         files["drops.txt"] = ("# Combined from the mods folder.\n" + "\n".join(drops.values()) + "\n").encode()
+    if recipes:
+        files["recipes.txt"] = ("# Combined from the mods folder.\n" + "\n".join(recipes.values()) + "\n").encode()
+    if exchange:
+        files["itemexchange.txt"] = ("# Combined from the mods folder.\n" + "\n".join(exchange.values()) + "\n").encode()
     files[STAMP] = ("# The data mods combined into this folder (folder, package size, package time).\n"
                     "# The mod loader warns when the mods folder no longer matches.\n"
                     + "".join(l + "\n" for l in stamp_lines(mods))).encode()

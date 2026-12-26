@@ -17,8 +17,15 @@
 // start over at the first hit after that, so the last quest's figures stay up in town. (The
 // battle log object itself, cGameLogSystem, is made once when the game starts.)
 //
-// Not counted: HP lost outside hits (poison/burn ticks and other effects don't write a damage
-// line), and enemies the game doesn't log (+654h bit 27 clear). The figures are the damage
+// Poison: the game logs each tick too, from a stand-in attacker (cHitForceDamage) and with the
+// 0x2000 mark in the record, on every PC (only the host works the ticks out; the others get them as
+// EmDamageInfo, mark included). The tick doesn't say who set the poison, so we remember it: an enemy
+// takes a new ailment in 0xC94530 (hit landed here) or 0xC94570 (hit from another PC), just before
+// that same hit's damage line, which has the player. A tick goes to that player's total without
+// counting as an attack; if we didn't see who set it, to a row of its own. (Burn has no ticks: it
+// makes hits stronger, so it's in the figures already.)
+//
+// Not counted: HP lost outside hits, and enemies the game doesn't log (+654h bit 27 clear). The figures are the damage
 // rolled, so a killing blow counts in full even past the enemy's last HP.
 //
 // Player names are shown in the menu only, never written to mod.log.
@@ -33,7 +40,7 @@
 #include "imgui.h"
 
 const char MOD_NAME_STR[] = "Damage Meter";
-const char MOD_VERSION_STR[] = "0.6";
+const char MOD_VERSION_STR[] = "0.8";
 
 // ---- game addresses (at the exe's preferred base) ----
 static const uint32_t LOG_DAMAGE = 0x9DF330;   // thiscall(log, rec*): adds a damage line to the Log
@@ -45,6 +52,10 @@ static const uint32_t KIND_CRIT = 0x109C8A0, KIND_FUMBLE = 0x109C88C;  // "LOG_D
 static const uint32_t MY_INDEX = 0x7A81A0;     // cdecl() -> this PC's player index (0..3)
 static const uint32_t STATUS_CAST = 0x7B3150;  // thiscall(actor+39Ch's object) -> status
 static const uint32_t STATUS_HP = 0x7B2040;    // thiscall(status) -> HP block (+80h HP, +84h max)
+static const uint32_t AILMENT_LOCAL = 0xC94530;   // thiscall(actor+39Ch's object, ailment, time, power) -> al 1 = taken
+static const uint32_t AILMENT_REMOTE = 0xC94570;  // thiscall(same, ailment, time, power) -> the same, from a message
+static const int AILMENT_POISON = 3;              // 1 confusion, 2 burn, 3 poison, 4 paralysis, 5 frost
+static const uint16_t REC_POISON = 0x2000;        // damage line's record +8: a poison tick
 // cPlWork00..05 vtables (as in Rebalance): Empress, Warrior, Shinobi, Witch, Oracle, Bandit
 static const uint32_t CLASS_VT[6] = {0x1112C5C, 0x110F9C4, 0x11085F4, 0x110BD58, 0x10DB36C, 0x10DD5C4};
 static const char* const CLASS_NAMES[6] = {"Empress", "Warrior", "Shinobi", "Witch", "Oracle", "Bandit"};
@@ -99,6 +110,7 @@ static bool ReadHp(uint8_t* a, int* hp, int* max)
 static void ClassName(uint8_t* a, char* out, size_t n)
 {
     out[0] = 0;
+    if (!a) return;  // (a guarded read of address 0 still shows as a CRASH line in the loader's log)
     __try {
         uintptr_t vt = *(uintptr_t*)a;
         uintptr_t col = *(uintptr_t*)(vt - 4);
@@ -192,7 +204,7 @@ static void ReadLogName(const uint8_t* name, char* out, size_t n)
 }
 
 // The damage line's record, as 0x7A7A50 and 0x7A7B90 build it.
-struct Hit { uint8_t* atk; uint8_t* tgt; int tgtType, atkType, owner, dmg, hits, crits; uint32_t lo, hi; };
+struct Hit { uint8_t* atk; uint8_t* tgt; int tgtType, atkType, owner, dmg, hits, crits; uint32_t lo, hi; void* ctrl; bool poison; };
 static bool ReadHit(const uint8_t* rec, Hit* h)
 {
     __try {
@@ -202,8 +214,10 @@ static bool ReadHit(const uint8_t* rec, Hit* h)
         h->dmg = *(const int*)(rec + 0xC);
         h->hits = (f >> 1) & 0xF;
         h->crits = (f >> 9) & 0xF;
+        h->poison = (f & REC_POISON) != 0;
         if (!h->tgt) return false;
         h->tgtType = *(int*)(h->tgt + OFS_TYPE);
+        h->ctrl = *(void**)(h->tgt + 0x39C);
         h->lo = *(uint32_t*)(h->tgt + OFS_NETID);
         h->hi = *(uint32_t*)(h->tgt + OFS_NETID + 4);
         h->atkType = h->atk ? *(int*)(h->atk + OFS_TYPE) : -1;
@@ -222,6 +236,7 @@ struct Source {
     int index;       // player index (+4E5h), -1 if not a player
     int64_t dmg;
     int attacks, hits, crits;
+    int64_t poison;  // the part of dmg that came from poison ticks
 };
 
 struct Table {
@@ -311,19 +326,34 @@ static void Add(Table& t, const Hit& h, const char* label, const char* name, int
     if (index >= 0 && name[0]) strcpy_s(s->name, name);
     s->index = index;
     s->dmg += h.dmg;
-    s->attacks++;
-    s->hits += h.hits ? h.hits : 1;
-    s->crits += h.crits;
+    if (h.poison) s->poison += h.dmg;
+    else {
+        s->attacks++;
+        s->hits += h.hits ? h.hits : 1;
+        s->crits += h.crits;
+    }
     t.total += h.dmg;
     if (!t.first) t.first = now;
     t.last = now;
 }
 
-static Fight* FightFor(const Hit& h, const char* name)
+// The boss fight a hit belongs to. One record per boss per quest, not per actor:
+//  - a boss that was just defeated still takes the hits that were on their way (the rest of a
+//    multi-hit attack, spells in flight); those stay in its record (they made a new record each
+//    before 0.7, so 5 bosses could show as 9);
+//  - another actor with the same name in the same quest while that boss's fight is on (a new form,
+//    parts that share the boss's name) joins it.
+// Parts with names of their own (Atruum's arms, the Healing Arms) still get their own record.
+static Fight* FightFor(const Hit& h, const char* name, ULONGLONG now)
 {
     for (size_t i = g_fights.size(); i-- > 0;) {
         Fight& f = g_fights[i];
-        if (f.boss == h.tgt && f.lo == h.lo && f.hi == h.hi && !f.over) return &f;
+        if (f.quest != g_questNo) continue;
+        bool same = f.boss == h.tgt && f.lo == h.lo && f.hi == h.hi;
+        if (same && (!f.over || now - f.t.last < 10000)) return &f;
+        // (only while it's being fought: two bosses of the same name in a boss rush stay apart even
+        // when the first one's last hit came from another player and never showed 0 HP here)
+        if (!f.over && name[0] && !strcmp(f.name, name) && now - f.t.last < 20000) return &f;
     }
     if (g_fights.size() >= 64) g_fights.erase(g_fights.begin());
     Fight f{};
@@ -346,6 +376,53 @@ static void NewQuest()  // caller holds g_cs
     g_lines.clear();
     g_questStart = GetTickCount64();
     g_questNo++;
+}
+
+// ---- who set the poison ----
+struct Poisoner {
+    void* ctrl;  // the poisoned enemy (its +39Ch object)
+    char label[48], name[40];
+    int index;
+};
+static std::vector<Poisoner> g_poison;  // game thread only, like the two below
+static void* g_poisonedCtrl;            // an enemy that just took poison; its hit's damage line comes next
+static ULONGLONG g_poisonedAt;
+
+// Poisoned already, or about to be this frame? More poison hits then change nothing (0xCBDCC0 neither
+// restarts nor adds to an ailment that's on), so the first player keeps the credit.
+static bool PoisonOn(void* ctrl)
+{
+    __try {
+        uint8_t* st = *(uint8_t**)((uint8_t*)ctrl + 0x74);
+        return *(int*)(st + 0x44) == AILMENT_POISON || (st[0x49] >> AILMENT_POISON & 1);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+static void PoisonTaken(void* ctrl)
+{
+    for (size_t i = g_poison.size(); i-- > 0;)
+        if (g_poison[i].ctrl == ctrl) g_poison.erase(g_poison.begin() + i);
+    g_poisonedCtrl = ctrl;
+    g_poisonedAt = GetTickCount64();
+}
+
+using AilmentFn = bool(__fastcall*)(void*, void*, int, int, int);
+static AilmentFn o_ailmentLocal, o_ailmentRemote;
+static bool __fastcall h_ailmentLocal(void* ctrl, void* edx, int kind, int time, int power)
+{
+    bool first = kind == AILMENT_POISON && !PoisonOn(ctrl);
+    bool taken = o_ailmentLocal(ctrl, edx, kind, time, power);
+    if (taken && first) PoisonTaken(ctrl);
+    return taken;
+}
+static bool __fastcall h_ailmentRemote(void* ctrl, void* edx, int kind, int time, int power)
+{
+    bool first = kind == AILMENT_POISON && !PoisonOn(ctrl);
+    bool taken = o_ailmentRemote(ctrl, edx, kind, time, power);
+    if (taken && first) PoisonTaken(ctrl);
+    return taken;
 }
 
 // ---- hooks ----
@@ -386,6 +463,29 @@ static void __fastcall h_logDamage(void* log, void* edx, void* rec)
     int index;
     SourceLabel(h, label, sizeof label, &index);
     const char* atkName = g_pendSet ? g_pendAtk : "";
+    if (h.poison) {
+        strcpy_s(label, "Poison");  // unless we know who set it
+        index = -1;
+        atkName = "";
+        for (const Poisoner& p : g_poison)
+            if (p.ctrl == h.ctrl) {
+                strcpy_s(label, p.label);
+                index = p.index;
+                atkName = p.name;
+            }
+    } else {
+        // the hit that set the poison: its line comes right after the enemy takes it
+        if (g_poisonedCtrl && g_poisonedCtrl == h.ctrl && GetTickCount64() - g_poisonedAt <= 16 && index >= 0) {
+            Poisoner p{};
+            p.ctrl = h.ctrl;
+            strcpy_s(p.label, label);
+            strcpy_s(p.name, atkName);
+            p.index = index;
+            if (g_poison.size() >= 64) g_poison.erase(g_poison.begin());
+            g_poison.push_back(p);
+        }
+        g_poisonedCtrl = nullptr;
+    }
     static char lastName[40];
     if (atkName[0] && strcmp(atkName, lastName)) {  // letters the menu's font may lack (loader API 4)
         strcpy_s(lastName, atkName);
@@ -416,11 +516,11 @@ static void __fastcall h_logDamage(void* log, void* edx, void* rec)
     }
     Add(g_quest, h, label, atkName, index, now);
     if (h.tgtType == 2) {
-        Fight* f = FightFor(h, tgtName);
+        Fight* f = FightFor(h, tgtName, now);
         Add(f->t, h, label, atkName, index, now);
         if (haveHp) {
             f->hp = hp, f->maxHp = max;
-            if (hp <= 0) {
+            if (hp <= 0 && !f->over) {
                 f->over = true;
                 Log("fight %d over: %s, %lld damage in %.1f s", (int)(f - g_fights.data()) + 1, f->name, f->t.total,
                     (f->t.last - f->t.first) / 1000.0);
@@ -429,11 +529,12 @@ static void __fastcall h_logDamage(void* log, void* edx, void* rec)
     }
     Line l{};
     l.at = now;
-    strcpy_s(l.atk, atkName[0] ? atkName : label);
+    if (h.poison && index >= 0) sprintf_s(l.atk, "Poison (%.29s)", atkName[0] ? atkName : label);
+    else strcpy_s(l.atk, atkName[0] ? atkName : label);
     strcpy_s(l.tgt, tgtName[0] ? tgtName : "?");
     l.hits = h.hits ? h.hits : 1, l.crits = h.crits, l.dmg = h.dmg;
     l.kind = g_pendSet ? g_pendKind : K_NORMAL;
-    l.mine = path == 0 && index >= 0;
+    l.mine = h.poison ? index >= 0 && (index == MyIndex() || !InOnlineRoom()) : path == 0 && index >= 0;
     if (g_lines.size() >= MAX_LINES) g_lines.pop_front();
     g_lines.push_back(l);
     LeaveCriticalSection(&g_cs);
@@ -546,6 +647,7 @@ static void DrawTable(const char* id, const Table& t)
         else ImGui::Text("%s%s", s.label, you ? " - you" : "");
         ImGui::TableNextColumn();
         ImGui::Text("%lld", s.dmg);
+        if (s.poison && ImGui::IsItemHovered()) ImGui::SetTooltip("%lld of it from poison.", s.poison);
         ImGui::TableNextColumn();
         float share = t.total ? (float)((double)s.dmg / t.total) : 0.0f;
         char pct[16];
@@ -911,6 +1013,10 @@ static bool Hook()
     bool ok = HookAt(LINE_SET, h_lineSet, (void**)&o_lineSet) && HookAt(STAGE_CTOR, h_stageCtor, (void**)&o_stageCtor) &&
               HookAt(LOG_DAMAGE, h_logDamage, (void**)&o_logDamage);
     Log(ok ? "battle Log hooks installed" : "hooks failed");
+    if (ok && !(CodeAt(AILMENT_LOCAL, "558bec8b4508568b7174") && CodeAt(AILMENT_REMOTE, "558bec8b4974568b7508") &&
+                HookAt(AILMENT_LOCAL, h_ailmentLocal, (void**)&o_ailmentLocal) &&
+                HookAt(AILMENT_REMOTE, h_ailmentRemote, (void**)&o_ailmentRemote)))
+        Log("can't tell who sets poison: it gets a row of its own");
     return true;
 }
 

@@ -1,4 +1,4 @@
-Damage Meter 0.6 (prototype) for Dragon Marked for Death
+Damage Meter 0.7 (prototype) for Dragon Marked for Death
 =========================================================
 
 What it is

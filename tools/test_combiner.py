@@ -3,7 +3,7 @@
 Makes a fake game folder in <work> (its DataHash is a link to the real game's, only read) with
 test data mods: Test Classes from the game's mods folder (developers: make it with make_test_classes.py
 and Build mod first; it isn't part of the kit) plus two made here that cover text,
-items, drops, new and redrawn icons, layout edits, renamed sprite and palette files, classes
+items, drops, recipes, new and redrawn icons, layout edits, renamed sprite and palette files, classes
 with partial art, and every kind of overlap. Both combiners run on it, then
 compare_datamod.py compares the results by decoded content.
 
@@ -87,6 +87,10 @@ def make(fake):
         "items": ["new MOD_ALPHA_SWORD price=100 icon=24 sprite=witchcopy sprite_palette=Win/witchcopy_pal.osb",
                   "%s price=0x20 icon=3" % label],
         "drops": ["chest01 MOD_ALPHA_SWORD 5", "chest02 POTION 1"],
+        "recipes": ["EXCHANGE_00 menu=market result=USE0040_ need=EMMAT002A_:1 show=0",
+                    "new MOD_TRADE menu=upgrade result=MOD_ALPHA_SWORD need=USE0000_:3,USE0040_:1 show=1,0",
+                    "EXCHANGE_168 menu=upgrade result=DAGGER005A_ need=EMMAT0047_:2 show=1", "remove EXCHANGE_05"],
+        "item_exchange": ["EMMAT002A_ EMMAT0000_ 3", "MOD_ALPHA_SWORD EMMAT0047_ 1", "EMMAT002A_ EMMAT0001_ 0"],
         "icons": [{"n": 24, "png": "icons/24_red.png"}, {"n": 3, "png": "icons/03_axe.png"}],
         "layout": [["Win/s_o0a00.osb", None, "PL1", "x", 12.5], ["Win/witchcopy.osb", 0, "8d154d2d", "picture", 3]],
         "classes": [
@@ -106,6 +110,9 @@ def make(fake):
         "text": [{"file": "sys_item.tb2", "label": label, "variant": 0, "aux": "", "text": {l: "Beta's text" for l in langs}}],
         "items": ["%s price=7" % label],
         "drops": ["chest01 MOD_ALPHA_SWORD 9"],
+        "recipes": ["remove EXCHANGE_00", "new MOD_TRADE menu=market result=USE0040_ need=USE0000_:2 show=0",
+                    "EXCHANGE_05 menu=market result=USE0040_ need=USE0000_:9 show=0"],
+        "item_exchange": ["EMMAT002A_ EMMAT0000_ 7", "USE0040_ USE0000_ 2"],
         "icons": [{"n": 24, "png": "icons/24_blue.png"}],
         "classes": [{"id": "shared_one", "name": "BETA SHARED", "moves": 0, "body": "pl0_cb00", "palette": "pl0_pal", "art": {}}],
     }, {"Win/com_elic.osb": bytes(elic)}, {"icons/24_blue.png": png_bytes(16, 16, blue)})

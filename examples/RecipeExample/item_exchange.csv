@@ -1,0 +1,5 @@
+﻿get,get_name,give,give_name,number,notes
+EMMAT002A_,,EMMAT0000_,,3,changed: a Tough Beak gives 3 Litus Copper Pieces (was 1)
+EMMAT002A_,,EMMAT0001_,,0,removed: this material no longer gives Litus Copper Pieces
+EMMAT002B_,,*,,2,changed: everything that gives Litus Silver Pieces gives 2
+USE0040_,,USE0000_,,2,new: a Herb gives 2 Potions

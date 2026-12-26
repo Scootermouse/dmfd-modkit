@@ -2,6 +2,10 @@ r"""Build the content mod's DataMod folder from the spreadsheets in mod/.
 
     mod/items.csv   item changes and new items (one row per item)
     mod/text.csv    any other game text (optional)
+    mod/recipes.csv black market exchanges and special upgrades (optional)
+    mod/item_exchange.csv the black market's Item exchange (optional)
+    mod/stages/<stage>_<layer>.csv   a map layer's spawns (optional; "Export stages.bat"
+                    writes every layer to mod/stages_original, see tools/stages.py)
 
 Double-click "Build mod.bat" to run it; "List all items.bat" writes
 mod/all_items.csv, a read-only reference of every item in the game.
@@ -11,6 +15,7 @@ Another mod's sheets: tools\py.bat tools\build_mod.py --mod <folder> (a folder l
 The game's own DataHash files are only read, never changed.
 """
 import csv
+import fnmatch
 import io
 import os
 import re
@@ -26,8 +31,10 @@ import icons  # noqa: E402
 import layout  # noqa: E402
 import osb  # noqa: E402
 import palettes  # noqa: E402
+import recipes  # noqa: E402
 import selectart  # noqa: E402
 import sprites  # noqa: E402
+import stages  # noqa: E402
 import items as itemdb  # noqa: E402
 import tb2  # noqa: E402
 
@@ -435,7 +442,10 @@ def list_items():
     write_csv(edst, ["effect", "kind", "status", "items_using_it", "example_label", "example_name",
                      "example_value", "example_value2", "example_time", "example_extra"], erows)
     print("Wrote %d effects to %s" % (len(erows), edst))
-    list_drops({lab: (t.get("en") or "").replace("\n", " ") for lab, t in names.items()})
+    item_names = {lab: (t.get("en") or "").replace("\n", " ") for lab, t in names.items()}
+    list_drops(item_names)
+    list_recipes(item_names)
+    list_item_exchange(item_names)
     n = icons.export(os.path.join(MOD, "icons_original"))
     print("Wrote %d item icons to %s" % (n, os.path.join(MOD, "icons_original")))
     print("Copy a row's label into items.csv to change that item.")
@@ -516,6 +526,226 @@ def list_drops(item_names):
     write_csv(dst, ["table", "chest", "kind", "up_to_level", "rare_chance_%", "free_slots",
                     "items (weight)"], rows)
     print("Wrote %d chest tables to %s" % (len(rows), dst))
+
+
+RECIPE_COLUMNS = (["recipe", "menu", "result", "result_name"]
+                  + [c % n for n in range(1, recipes.SLOTS + 1) for c in ("item%d", "count%d")]
+                  + ["show", "ingredients", "notes"])
+
+
+def show_text(menu, slots):
+    """The show column for [(item, count, show)] of the used ingredients."""
+    shows = [s for _, _, s in slots]
+    if menu == "market":
+        return ""
+    if not any(shows):
+        return "always"
+    return "owned" if all(s == 1 for s in shows) else " ".join(map(str, shows))
+
+
+def recipe_patterns(rows, game):
+    """The rows of recipes.csv with a * in their name: {recipe: the game's recipe with the rows'
+    changes, or None if they take it out}. A pattern is matched against the names and the results
+    of the game's recipes, and can set show= (special upgrades) or take recipes out."""
+    out = {}
+    for row in rows:
+        pat, where = row.get("recipe", ""), "recipes.csv line %d" % row["_line"]
+        if "*" not in pat:
+            continue
+        menu, show = row.get("menu", "").lower(), row.get("show", "").lower()
+        extra = [c for c in ["result"] + ["%s%d" % (c, n) for n in range(1, recipes.SLOTS + 1)
+                                          for c in ("item", "count")] if row.get(c, "")]
+        if extra or menu not in ("", "none") or (menu == "none") == bool(show):
+            problem(where, "a row with a * can only set show, or take recipes out with menu none")
+            continue
+        if show not in ("", "always", "owned"):
+            problem(where, "with a *, show should be always or owned, not %r" % row["show"])
+            continue
+        hits = [n for n, r in game.items() if fnmatch.fnmatchcase(n, pat) or fnmatch.fnmatchcase(r["result"], pat)]
+        if show:
+            hits = [n for n in hits if game[n]["menu"] == "upgrade"]
+        if not hits:
+            problem(where, "%s matches no %s in the game (see all_recipes.csv)"
+                    % (pat, "special upgrade" if show else "recipe"))
+        for n in hits:
+            r = out.get(n) or game[n]
+            out[n] = dict(r, slots=[(i, c, int(show == "owned") if c else 0) for i, c, _ in r["slots"]]) if show else None
+    return out
+
+
+def recipe_line(name, new, menu, result, slots):
+    return "%s%s menu=%s result=%s need=%s show=%s" % (
+        "new " if new else "", name, menu, result, ",".join("%s:%d" % s[:2] for s in slots),
+        ",".join(str(s[2]) for s in slots))
+
+
+def build_item_exchange(item_labels):
+    """item_exchange.csv -> itemexchange.txt lines, "<gets> <gives> <number>" (see src/recipes.cpp)."""
+    path = os.path.join(MOD, "item_exchange.csv")
+    if not os.path.exists(path):
+        return []
+    game = {(gets, gives): n for gets, gives, n in recipes.load_item_exchange()}
+    result, seen = {}, set()
+    rows = read_csv(path)
+    # rows with a * first, so a row for one exchange wins whatever the order
+    for row in sorted(rows, key=lambda r: "*" not in r.get("get", "") + r.get("give", "")):
+        where = "item_exchange.csv line %d" % row["_line"]
+        gets, gives, number = row.get("get", ""), row.get("give", ""), row.get("number", "")
+        if not gets or not gives or not number:
+            problem(where, "needs get, give and number")
+            continue
+        n = parse_number(where, "number", number)
+        if n is None:
+            continue
+        if not 0 <= n <= 999:
+            problem(where, "number must be between 0 and 999")
+            continue
+        if "*" in gets + gives:
+            hits = [k for k in game if fnmatch.fnmatchcase(k[0], gets) and fnmatch.fnmatchcase(k[1], gives)]
+            if not hits:
+                problem(where, "matches no item exchange in the game (see all_item_exchange.csv)")
+            result.update((k, n) for k in hits)
+            continue
+        bad = [i for i in (gets, gives) if i not in item_labels]
+        for i in bad:
+            problem(where, "%s is not an item in the game or in items.csv" % i)
+        if bad:
+            continue
+        if gets == gives:
+            problem(where, "an item can't be exchanged for itself")
+        elif (gets, gives) in seen:
+            problem(where, "%s for %s is listed twice" % (gets, gives))
+        elif not n and (gets, gives) not in game:
+            problem(where, "the game has no exchange of %s for %s, so it can't be taken out" % (gives, gets))
+        else:
+            result[(gets, gives)] = n
+        seen.add((gets, gives))
+    return (["# Generated by Build mod from mod/item_exchange.csv. Edit that file, not this one."]
+            + ["%s %s %d" % (k + (n,)) for k, n in result.items() if game.get(k) != n])
+
+
+def list_item_exchange(item_names):
+    rows = [[gets, item_names.get(gets, ""), gives, item_names.get(gives, ""), n, ""]
+            for gets, gives, n in recipes.load_item_exchange()]
+    dst = os.path.join(MOD, "all_item_exchange.csv")
+    write_csv(dst, ["get", "get_name", "give", "give_name", "number", "notes"], rows)
+    print("Wrote %d item exchanges to %s" % (len(rows), dst))
+
+
+def build_recipes(item_labels):
+    """recipes.csv -> recipes.txt lines (see src/recipes.cpp). A changed recipe's line always
+    carries the whole recipe, so when two mods change one, the later mod's is used whole."""
+    path = os.path.join(MOD, "recipes.csv")
+    if not os.path.exists(path):
+        return []
+    game = {r["name"]: r for r in recipes.load_recipes()}
+    lines = ["# Generated by Build mod from mod/recipes.csv. Edit that file, not this one."]
+    seen = set()
+    rows = read_csv(path)
+    by_pattern = recipe_patterns(rows, game)
+    for name, r in by_pattern.items():  # a row for one recipe wins over rows with a *
+        if name in [row.get("recipe", "") for row in rows]:
+            continue
+        if not r:
+            lines.append("remove %s" % name)
+        elif r["slots"] != game[name]["slots"]:
+            lines.append(recipe_line(name, False, r["menu"], r["result"], [s for s in r["slots"] if s[1]]))
+    for row in rows:
+        where = "recipes.csv line %d" % row["_line"]
+        name, menu = row.get("recipe", ""), row.get("menu", "").lower()
+        if "*" in name:
+            continue
+        before = len(problems)
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,60}", name):
+            problem(where, "recipe needs a name made of letters, numbers and _, not %r" % name)
+            continue
+        if name in seen:
+            problem(where, "%s is listed twice" % name)
+            continue
+        seen.add(name)
+        old = game.get(name)
+        if not old and name.upper().startswith("EXCHANGE_"):
+            problem(where, "%s is not a recipe in the game (see all_recipes.csv; give a new recipe "
+                           "another kind of name, like MOD_TRADE_1)" % name)
+            continue
+        if menu not in recipes.MENUS + ["", "none"]:
+            problem(where, "menu should be market, upgrade or none, not %r" % row["menu"])
+            continue
+        if menu == "none":
+            if old:
+                lines.append("remove %s" % name)
+            else:
+                problem(where, "%s is not a recipe in the game, so it can't be taken out" % name)
+            continue
+        if not old and not menu:
+            problem(where, "new recipe %s needs a menu (market or upgrade)" % name)
+        menu = menu or (old["menu"] if old else "market")
+        result = row.get("result", "") or (old["result"] if old else "")
+        if not result:
+            problem(where, "new recipe %s needs a result" % name)
+        elif result not in item_labels:
+            problem(where, "%s is not an item in the game or in items.csv" % result)
+
+        start = by_pattern.get(name) or old
+        slots = []  # used ingredients, in order
+        for n in range(1, recipes.SLOTS + 1):
+            item, count, show = start["slots"][n - 1] if start else ("", 0, 0)
+            new_item, new_count = row.get("item%d" % n, ""), row.get("count%d" % n, "")
+            if new_item and new_item != item:
+                item, count = new_item, count or 1
+            if new_count:
+                v = parse_number(where, "count%d" % n, new_count)
+                if v is None:
+                    continue
+                if not 0 <= v <= 999:
+                    problem(where, "count%d must be between 0 and 999" % n)
+                    continue
+                count = v
+            if not count:
+                continue
+            if not item:
+                problem(where, "count%d is %d, but item%d is empty" % (n, count, n))
+            elif item not in item_labels:
+                problem(where, "%s is not an item in the game or in items.csv" % item)
+            elif item in [s[0] for s in slots]:
+                problem(where, "%s is listed twice; use one column with a higher count" % item)
+            else:
+                slots.append((item, count, show))
+        if not slots and len(problems) == before:
+            problem(where, "%s needs at least one ingredient" % name)
+
+        show = row.get("show", "").lower()
+        if show == "always":
+            slots = [(i, c, 0) for i, c, _ in slots]
+        elif show == "owned":
+            slots = [(i, c, 1) for i, c, _ in slots]
+        elif show:
+            nums = re.split(r"[\s+/]+", show)
+            if len(nums) != len(slots) or not all(x.isdigit() and int(x) <= 999 for x in nums):
+                problem(where, "show should be always, owned, or one number (0 to 999) for each of the "
+                               "%d ingredient(s), like \"1 0\", not %r" % (len(slots), row["show"]))
+            else:
+                slots = [(i, c, int(x)) for (i, c, _), x in zip(slots, nums)]
+        if len(problems) > before:
+            continue
+        if old and (menu, result, slots) == (old["menu"], old["result"], [s for s in old["slots"] if s[1]]):
+            continue  # a row copied from all_recipes.csv and left as it is
+        lines.append(recipe_line(name, not old, menu, result, slots))
+    return lines
+
+
+def list_recipes(item_names):
+    """all_recipes.csv, with recipes.csv's own columns so rows can be copied over."""
+    rows = []
+    for r in recipes.load_recipes():
+        used = [s for s in r["slots"] if s[1]]
+        rows.append([r["name"], r["menu"], r["result"], item_names.get(r["result"], "")]
+                    + [v for item, count, _ in r["slots"] for v in ((item, count) if count else ("", ""))]
+                    + [show_text(r["menu"], used),
+                       " + ".join("%s x%d" % (item_names.get(i) or i, c) for i, c, _ in used), ""])
+    dst = os.path.join(MOD, "all_recipes.csv")
+    write_csv(dst, RECIPE_COLUMNS, rows)
+    print("Wrote %d exchange and special upgrade recipes to %s" % (len(rows), dst))
 
 
 SPRITE_FILES = ["pl0_cb00", "pl1_cb00", "pl1_cb01", "pl2_cb00", "pl3_cb00", "pl4_cb00", "pl5_cb00"]
@@ -1456,6 +1686,44 @@ def install_package(out, folder):
     return dst
 
 
+def build_stages():
+    """mod/stages/<stage>_<layer>.csv -> {"stXXX.stb": stage file}. Each sheet replaces one layer's
+    spawns (a layer the map doesn't have yet is added, for a new quest)."""
+    folder = os.path.join(MOD, "stages")
+    out = {}
+    if not os.path.isdir(folder):
+        return out
+    parsed = {}
+    for fn in sorted(os.listdir(folder)):
+        if not fn.lower().endswith(".csv"):
+            continue
+        stem = fn[:-4]
+        stage, _, layer = stem.partition("_Layer")
+        if not layer and "_#" in stem:
+            stage, _, h = stem.partition("_#")
+            layer = "#" + h
+        elif layer:
+            layer = "Layer" + layer
+        where = "stages\\" + fn
+        if stage not in stages.STAGES or not layer:
+            problem(where, "the name must be <stage>_<layer>.csv, like st010_Layer0.csv "
+                           "(see stages_original\\quests.csv)")
+            continue
+        if layer.startswith("Layer") and layer not in stages.LAYER_NAMES:
+            problem(where, "%s is not a layer name (LayerCommon, Layer0 to Layer7)" % layer)
+            continue
+        if stage not in parsed:
+            parsed[stage] = stages.parse(stages.load(stage))
+        stages.set_layer(parsed[stage], layer, read_csv(os.path.join(folder, fn)), where, problems)
+    for stage, st in parsed.items():
+        out[stage + ".stb"] = stages.build(st)
+    return out
+
+
+def export_stages():
+    return stages.export(os.path.join(MOD, "stages_original"))
+
+
 def build():
     """mod/ -> a data mod package (build/package/<folder>), installed into the game's mods
     folder; then every switched-on data mod is combined into the game's DataMod."""
@@ -1468,6 +1736,8 @@ def build():
     palette_files = build_palettes()
     sprite_files = build_sprites()
     sprite_files.update(palette_files)
+    stage_files = build_stages()
+    sprite_files.update(stage_files)
     layout_rows = read_layout(sprite_files)
     class_defs = collect_classes(sprite_files)
     game_items = {it["label"]: it for it in itemdb.load_items() if it["label"]}
@@ -1500,6 +1770,8 @@ def build():
                                     % (line.split()[1] if line.startswith("new ") else line.split()[0], n, n))
     new_labels = {line.split()[1] for line in item_lines[1:] if line.startswith("new ")}
     drop_lines = build_drops(known | new_labels)
+    recipe_lines = build_recipes(known | new_labels)
+    exchange_lines = build_item_exchange(known | new_labels)
     for n in dlc_notes:
         print("Note: " + n)
     if problems:
@@ -1525,14 +1797,17 @@ def build():
         "text": text_changes(tables),
         "items": item_lines[1:],
         "drops": drop_lines[1:],
+        "recipes": recipe_lines[1:],
+        "item_exchange": exchange_lines[1:],
         "icons": icon_list,
         "layout": layout_rows,
     }
     out = write_package(info, package, sprite_files, files)
     print("Built %s %s: %d class(es), %d item line(s), %d text change(s), %d icon(s), %d chest slot(s), "
-          "%d sprite/palette file(s)." % (info["name"], info["version"], len(class_defs), max(0, len(item_lines) - 1),
-                                         len(package["text"]), len(icon_list), max(0, len(drop_lines) - 1),
-                                         len(sprite_files)))
+          "%d recipe(s), %d item exchange(s), %d sprite/palette file(s), %d stage file(s)." % (
+              info["name"], info["version"], len(class_defs), max(0, len(item_lines) - 1),
+              len(package["text"]), len(icon_list), max(0, len(drop_lines) - 1), max(0, len(recipe_lines) - 1), max(0, len(exchange_lines) - 1),
+              len(sprite_files) - len(stage_files), len(stage_files)))
     print("Package to share: %s" % out)
     if PACKAGE_ONLY:  # making a release: don't touch the game
         return True
@@ -1562,6 +1837,8 @@ def main(argv):
             ok = export_sprites() > 0
         elif "--export-weapons" in argv:
             ok = export_sprites(weapons=True) > 0
+        elif "--export-stages" in argv:
+            ok = export_stages() > 0
         else:
             ok = build()
     except FileNotFoundError as e:

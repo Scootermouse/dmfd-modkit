@@ -1,7 +1,7 @@
 Dragon Marked for Death - Mod Kit {version}
 ==========================================
 
-An unofficial, fan-made mod kit: a mod loader, a Mod Manager and six
+An unofficial, fan-made mod kit: a mod loader, a Mod Manager and nine
 mods, without changing any of the game's own files.
 
 WORK IN PROGRESS: this is a pre-release. Expect rough edges, and please
@@ -18,15 +18,20 @@ report problems: https://github.com/Scootermouse/dmfd-modkit/issues
 - Co-op Diagnostics (beta): records how enemies and bosses stay in sync
   online, to measure co-op problems. Changes nothing in the game; see
   mods\CoopDiag\README.txt.
+- Screen Shake: a slider that turns the screen shake down or off.
+- Stat Cap: your stats can go up to 999 instead of 300. Everyone in an
+  online room needs it.
+- Starter Weapon: choose which weapon type a new Empress, Warrior, Witch
+  or Bandit starts with.
 - Damage Meter (prototype): how much damage each party member has dealt,
   per quest and per boss fight, in a window that stays on screen. Changes
   nothing in the game; see mods\DamageMeter\README.txt.
 
 Only Co-op Diagnostics starts switched on, so you can play online with
 players who have no mods. Switch the others on in the Mod Manager (Mods
-page); their settings are in the in-game menu (Insert). With Rebalance or
-Empress Piety Down on, you only see online rooms of players who have them
-too.
+page); their settings are in the in-game menu (Insert). With Rebalance,
+Empress Piety Down or Stat Cap on, you only see online rooms of players
+who have them too.
 
 
 INSTALL
@@ -70,8 +75,8 @@ DataMod and ModManager folders.
 
 PLAYING ONLINE
 --------------
-Everyone in a room needs the same mods that matter online (Rebalance and
-Empress Piety Down here; Quick Spells and Skip Quit don't count). With them you see
+Everyone in a room needs the same mods that matter online (Rebalance,
+Empress Piety Down and Stat Cap here; the others don't count). With them you see
 other modded rooms, not vanilla ones. Joining a room whose mods differ is
 stopped, and the game says what to install, disable or update; the Mod
 Manager's Home page can then make a profile for that room.

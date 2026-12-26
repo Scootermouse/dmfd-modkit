@@ -25,6 +25,9 @@ call :build HolyUp "%CM%\HolyUp\main.cpp" || exit /b 1
 call :build EffectTweaks "%CM%\EffectTweaks\main.cpp" || exit /b 1
 call :build CoopDiag "%CM%\CoopDiag\main.cpp" || exit /b 1
 call :build DamageMeter "%CM%\DamageMeter\main.cpp" || exit /b 1
+call :build ScreenShake "%CM%\ScreenShake\main.cpp" || exit /b 1
+call :build StatCap "%CM%\StatCap\main.cpp" || exit /b 1
+call :build StarterWeapon "%CM%\StarterWeapon\main.cpp" || exit /b 1
 exit /b 0
 
 rem :build <folder> <sources...>

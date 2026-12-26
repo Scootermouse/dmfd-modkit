@@ -26,7 +26,7 @@ We never pass on anyone's zip. Instead:
   - optionally `license` (e.g. `CC BY 4.0`, `MIT`), `tags` (e.g. `gameplay, items`), `homepage`
     (a page about your mod) and `changes` (what's new in this version).
 - **Leave out** the files the tools make from your own copy of the game: `all_items.csv`,
-  `all_effects.csv`, `all_drops.csv`, and the `sprites_original`, `icons_original` and
+  `all_effects.csv`, `all_drops.csv`, `all_recipes.csv`, `all_item_exchange.csv`, and the `sprites_original`, `stages_original`, `icons_original` and
   `palettes_original` folders. Everyone's tools make them.
 - Only spreadsheets and text (`.csv`, `.txt`, `.ini`, `.md`) and pictures (`.png`) go in.
 - Check it yourself with the modding tools: from the tools folder, run
@@ -54,7 +54,8 @@ copy.
 
 ## Online
 
-A data mod changes the game for everyone in a room, so everyone needs the same version. Players
+A mod with only recipes, chest drops, texts, icons and recolors works in any room: other players
+don't need it. Any other data mod has to match, so everyone in the room needs the same version. Players
 with it only meet other players who have it; the game says what to install when joining. Being
 on the list means the Mod Manager can install it for them from the room's notice.
 

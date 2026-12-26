@@ -21,4 +21,8 @@ rem Log scrub check (no folder paths in logs or problem reports): same cases as 
 start "" /wait "%HERE%build\DMFD Mod Manager.exe" --test-scrub "%HERE%..\tools\logscrub_cases.txt" "%HERE%build\test_logscrub.txt"
 if errorlevel 1 (type "%HERE%build\test_logscrub.txt" & echo Log scrub test failed & exit /b 1)
 type "%HERE%build\test_logscrub.txt"
+rem Which data mods work in any online room: same cases as the loader's.
+start "" /wait "%HERE%build\DMFD Mod Manager.exe" --test-anyroom "%HERE%..\tools\anyroom_cases.txt" "%HERE%build\test_anyroom.txt"
+if errorlevel 1 (type "%HERE%build\test_anyroom.txt" & echo Any room test failed & exit /b 1)
+type "%HERE%build\test_anyroom.txt"
 if /i "%1"=="install" copy /y "%HERE%build\DMFD Mod Manager.exe" "%GAME%\DMFD Mod Manager.exe" >nul && echo Installed to the game folder.

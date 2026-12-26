@@ -153,7 +153,7 @@ A startup function per table (`0x401000`, `0x401060`, …) stores pointers to th
 | 0x1355ce8 | 59 | 0x5c | quests (`q0000_CAPTION`, stage file) |
 | 0x1400a50 | 555 | 0x14 | treasure boxes |
 | 0x12badb8 | 1115 | 0x30 | grade-ups (weapon upgrade paths) |
-| 0x129a5f0 | 465 | 0x4c | exchanges |
+| 0x129a5f0 | 465 | 0x4c | **recipes**: black market exchanges and special upgrades (see Recipes) |
 | 0x12d3910 | 236 | 0x40 | enemy material drops |
 | others | | | packs, bundles, grade-up rates/materials, EX dungeon, NM, food |
 
@@ -261,6 +261,55 @@ The content mod hooks `0xcccb20` (`src/icons.cpp`) and returns the `MOD_ICON_nn`
 Confirmed in-game: the Dragon Blade at weight 2000 in every non-full table dropped from chests for the Empress, with both mods loaded.
 
 **Enemy material drops** are a separate table, `cEmMaterialData` at `0x1296c68` (70 × 0x88, `EMMAT_EM_xx_yy` → `EMMAT` items). It uses a different weight layout and isn't decoded yet. `0x12d3910` is enemy stats (HP and so on), not drops.
+
+### Recipes (black market, special upgrades)
+
+`cExchangeDB` at `0x129a5f0` (465 records of 0x4c bytes) feeds both menus. Globals: `0x140a284` header, `288` tree, `28c` records, `290` strings. Read from the program and confirmed in game (solo, 2026-12-26): changed, added and removed recipes, an eight-ingredient recipe, exchanges and upgrades.
+
+| Offset | Field |
+|---|---|
+| `+0` | u32 label `EXCHANGE_00` … (never read by the game) |
+| `+4` | u32 result item label |
+| `+8` | u8 window: 0 = by the result's category (always 0 in the game's data), 1 = gear, 2 = consumable or material, which can be exchanged several at once |
+| `+9` | u8 menu: 0 black market (250), 1 special upgrades (215) |
+| `+0xa` | 8 × u16 ingredient counts. 0 = slot not used: every reader skips it, whatever label it still has (377 recipes have such leftovers) |
+| `+0x1a` | u16 padding |
+| `+0x1c` | 8 × u32 ingredient item labels |
+| `+0x3c` | 8 × u16 "show" counts (special upgrades only) |
+
+**The code:**
+- `0xdcb320` fills a menu's list. It walks all records in table order and keeps those whose `+9` fits the shop (`0xdbd2c0` returns the shop's type; 2 = black market), up to 1024. The list widget (`0xb0c8e0`) stops at 1024 too. A recipe whose result isn't a known item is skipped.
+- Black market recipes are always listed. A special upgrade is listed if the character's class and level can equip the result (`0xdcb5e0`), or if the player owns at least the show count of every ingredient (`0xdcb680`). `0xdcb7a0` reports whether a workshop has any special upgrade to list.
+- `0xb0aec0` checks that each ingredient is owned in count × number of exchanges. `0xb0af60` works out the most that can be exchanged, keeping the result at 999 or less.
+- `0xdc9190` runs the window. It adds the result (one per exchange), then removes the ingredients. There is no gold price. It only touches the player's own items; nothing is sent to other players.
+- The ingredient panel (`0xb0b2c0`) has eight rows (`material_Name01` … `08` in the window's layout). The game's recipes use at most five.
+
+Online, a data mod with nothing but recipes, item exchanges, chest drops, text, icons and palettes works in any room (`src/anyroom.h`; the Mod Manager has the same rule, both checked against `tools/anyroom_cases.txt`). Tested 2026-12-26 with two copies, each side in turn without the mod:
+
+- **Chests:** the opener's PC sends only the rare flag and grade (`0xdd0a50`). Each player's item is rolled on their own PC (`0xbd6660`, from `0xdd0d00`) with their own class and tables: one chest gave the host a Star Ring and the guest a Potion, from two different drops mods, whoever opened it.
+- **Text:** a changed talk (longer lines, one added) ran in step with the other player's own words.
+- **Colors:** the player's record (`0xd86f60`) carries the body palette row in use (`+0x120`, up to 112 colors) and two weapon palette rows (`+0x2e0`, 32 colors each). So everyone sees a player in the colors of that player's own game, also without the mod.
+
+Menus remember a recipe by its position only while open, and nothing searches the hash tree. So `src/recipes.cpp` applies `DataMod\recipes.txt` by giving the game a new header and record list, with changed, added (at the end) and removed recipes. Each slot is checked on its own, so an item listed in two slots could be traded with too few of it; Build mod and the loader refuse that.
+
+**Not covered:** ordinary upgrades are `cGradeUpDB` at `0x12badb8` (1115 × 0x30, `GRADEUP_…`): `+4` base item, `+8` item before, `+0xc` item after, then numbers not decoded yet, and four extra item labels at `+0x20` that are all `_NONE`. They refer to `cGradeUpMatDB` `0x12babf8` (materials), `cGradeUpTblRateDB` `0x12ba838` and `cGradeUpStaticRateDB` `0x12ba610` (rates, going by the names). Editing them needs those numbers and the upgrade screen's code (`cHudWorkShopGradeUp`) decoded first.
+
+### Item exchange (black market)
+
+`cExchangeBundleDB` at `0x1299af0` (52 records of 0x10 bytes; `cSceneShop::coCoinExchange…`). Globals: `0x140a294` header, `298` tree, `29c` records, `2a0` strings. Read from the program and confirmed in game (solo, 2026-12-26): changed, added and removed exchanges, mixed materials. The menu only lists materials the player owns.
+
+| Offset | Field |
+|---|---|
+| `+0` | u32 label `BUNDLE_00` … (never read) |
+| `+4` | u32 item the player gets |
+| `+8` | u32 item the player gives |
+| `+0xc` | u16, always 1 (never read: `0x9d90dc` puts a constant 1 in its place) |
+| `+0xe` | u16 how many the player gets for one; `0x9d91d0` divides by it |
+
+- `0x9d9050` reads the records each time the menu opens and groups them by the item the player gets, in a map sorted by the item's label hash, so the order in the menu can't be chosen. The first list is the same widget as the recipes' (1024 at most); the second (`cHudWorkShopMarketBundle`) scrolls, ten rows at a time.
+- `0xdcb810` looks up how many of each the player has. `0x9d91d0` keeps the result at 999 or less, and `0xdcb9e0` the given items at what the player has.
+- `0xdcad90` confirms: it adds the total, then removes each given item, with the same functions as the recipes. Only the player's own items are touched.
+- `src/recipes.cpp` applies `DataMod\itemexchange.txt` by giving the game a new header and record list, like the recipes. No item pair may be there twice: each record is checked on its own.
 
 ### Sprite animations (character bodies)
 
@@ -371,7 +420,7 @@ Still not possible: brand-new animations (entries) and new hit-box records beyon
 2. ~~Item table~~: found; edits and **new items** working in-game. Next: map weapon stats so new weapons get proper attack values.
 3. ~~`.osb` part/cell/animation tables~~: decoded enough for new frames, timing, tracks and hit boxes (above); extra classes work (6–127, paged).
 4. New moves: code, not data (`docs/moves.md`); a test class mod has its own shot, dash and lock-on.
-5. Decode the `.stb` stage layout and the quest table. This is needed for new missions.
+5. ~~Decode the `.stb` stage layout.~~ Done: spawns can be edited (`tools/stages.py`, `mod\stages\*.csv`, confirmed in game). New board quests still need code hooks.
 6. Sound bank codec and `.ivc` movies: low priority.
 
 ## Key addresses (preferred base 0x400000)

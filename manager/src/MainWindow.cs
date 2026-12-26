@@ -17,7 +17,7 @@ namespace DmfdManager
 {
     partial class MainWindow : Window
     {
-        public const string Version = "0.14";
+        public const string Version = "0.15";
         readonly Grid root = new Grid();
         readonly StackPanel nav = new StackPanel();
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -704,7 +704,7 @@ namespace DmfdManager
             {
                 var tag = Ui.Tag("ANY ROOM", Theme.Green);
                 tag.Margin = new Thickness(10, 0, 0, 0);
-                tag.ToolTip = "Only changes your own game: you can play online in any room with it, modded or not.";
+                tag.ToolTip = "Other players don't need it: you can play online in any room with it, modded or not.";
                 nameLine.Children.Add(tag);
             }
             var nameBlock = Ui.Stack(nameLine, Ui.T(meta, 13, Theme.Muted));
@@ -1169,7 +1169,7 @@ namespace DmfdManager
                 }), Ui.Btn("Open save folder", () => Open(Paths.Saves))))));
 
             s.Children.Add(Ui.Card(Ui.Stack(Ui.H("Online play"),
-                Ui.T("With mods that matter online (data mods, and code mods like Rebalance that change the game for everyone), you see other modded rooms and no vanilla ones; vanilla players don't see yours. Mods that only change your own game, like Quick Spells, don't count.", 14, Theme.Muted),
+                Ui.T("With mods that matter online (new items, classes and quests, and code mods like Rebalance that change the game for everyone), you see other modded rooms and no vanilla ones; vanilla players don't see yours. Mods that only change your own game, like Quick Spells or a mod with only recipes, chest drops, texts, icons or recolors, don't count.", 14, Theme.Muted),
                 Ui.Gap(10),
                 Ui.T("Joining a room whose mods differ from yours: the game stops you at the door and says what to install, disable or update. The Home page here then offers to make a profile for that room. Install any mods you're missing, switch to the profile, restart the game, and join again.", 14, Theme.Muted),
                 Ui.Gap(12),
@@ -1394,6 +1394,7 @@ namespace DmfdManager
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--test-scrub" && i + 2 < args.Length) return Privacy.Test(args[i + 1], args[i + 2]);  // build check, touches nothing else
+                else if (args[i] == "--test-anyroom" && i + 2 < args.Length) return RoomCheck.Test(args[i + 1], args[i + 2]);
                 else if (args[i] == "--game" && i + 1 < args.Length) game = args[++i];
                 else if (args[i] == "--saves" && i + 1 < args.Length) saves = args[++i];
                 else if (args[i] == "--no-steam-art") Paths.NoSteamArt = true;

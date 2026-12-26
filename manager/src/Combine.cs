@@ -1923,6 +1923,12 @@ namespace DmfdManager.Data
             return true;
         }
 
+        static string RecipeKey(string line)
+        {
+            var t = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            return t[0] == "new" || t[0] == "remove" ? t[1] : t[0];
+        }
+
         static string ItemKey(string line)
         {
             var t = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
@@ -1954,6 +1960,10 @@ namespace DmfdManager.Data
             var itemOwner = new Dictionary<string, string>();
             var drops = new Ordered<string, string>();
             var dropOwner = new Dictionary<string, string>();
+            var recipes = new Ordered<string, string>();
+            var recipeOwner = new Dictionary<string, string>();
+            var exchange = new Ordered<string, string>();
+            var exchangeOwner = new Dictionary<string, string>();
             var layoutRows = new List<object[]>();
             var defs = new Ordered<string, ClassDef>();
             var defOwner = new Dictionary<string, string>();
@@ -2048,6 +2058,21 @@ namespace DmfdManager.Data
                     dropOwner[key] = name;
                     drops[key] = line;
                 }
+                foreach (string line in List(pkg, "recipes"))
+                {
+                    string key = RecipeKey(line);
+                    if (recipeOwner.ContainsKey(key) && recipeOwner[key] != name) Warnings.Add(recipeOwner[key] + " and " + name + " both change the recipe " + key + "; using " + name + "'s");
+                    recipeOwner[key] = name;
+                    recipes[key] = line;
+                }
+                foreach (string line in List(pkg, "item_exchange"))
+                {
+                    var t = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                    string key = t[1] + " for " + t[0];  // "<given> for <got>"
+                    if (exchangeOwner.ContainsKey(key) && exchangeOwner[key] != name) Warnings.Add(exchangeOwner[key] + " and " + name + " both change the item exchange " + key + "; using " + name + "'s");
+                    exchangeOwner[key] = name;
+                    exchange[key] = line;
+                }
                 foreach (object[] r in List(pkg, "layout"))
                 {
                     var row = (object[])r.Clone();
@@ -2101,6 +2126,8 @@ namespace DmfdManager.Data
             if (newIcons.Count > 0) files["icons.txt"] = Utf8(string.Concat(newIcons.Select(n => n + "\n")));
             if (classLines.Count > 0) files["classes.txt"] = Utf8(string.Join("\n", classLines) + "\n");
             if (drops.Count > 0) files["drops.txt"] = Utf8("# Combined from the mods folder.\n" + string.Join("\n", drops.Values) + "\n");
+            if (recipes.Count > 0) files["recipes.txt"] = Utf8("# Combined from the mods folder.\n" + string.Join("\n", recipes.Values) + "\n");
+            if (exchange.Count > 0) files["itemexchange.txt"] = Utf8("# Combined from the mods folder.\n" + string.Join("\n", exchange.Values) + "\n");
             files[STAMP] = Utf8("# The data mods combined into this folder (folder, package size, package time).\n" +
                                 "# The mod loader warns when the mods folder no longer matches.\n" +
                                 string.Concat(all.Select(m => StampLine(m.Folder, m.Pkg) + "\n")));

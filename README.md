@@ -4,7 +4,7 @@ An unofficial, fan-made mod kit for **Dragon Marked for Death** (Steam, Windows)
 loader, a Mod Manager, a few mods, and the tools to make your own, all without changing any of
 the game's own files.
 
-> **Work in progress: version 0.11 is a pre-release.** It's shared early so others can try it,
+> **Work in progress: version 0.15 is a pre-release.** It's shared early so others can try it,
 > check it and build on it, and things will break or change. Back up your saves (the Mod Manager
 > does this for you before each launch), and please [report problems](#report-a-problem).
 
@@ -26,13 +26,17 @@ the game's own files.
   - **Co-op Diagnostics** (beta): records how enemies and bosses stay in sync online (messages,
     boss HP and who controls each boss, frame times) so co-op problems can be measured. Changes
     nothing in the game; only you need it. In game: Insert → Co-op Diagnostics → Save report.
+  - **Screen Shake**: a slider that turns the screen shake down or off. Only you need it.
+  - **Stat Cap**: your stats can go up to 999 instead of 300. Everyone in an online room needs it.
+  - **Starter Weapon**: choose which weapon type a new Empress, Warrior, Witch or Bandit starts with.
+    Only you need it.
   - **Damage Meter** (prototype): how much damage each party member has dealt, per quest and per
     boss fight (damage, share, DPS, hits per attack, crit rate), in a window that stays on screen,
     plus a damage log. Read from the game's own battle Log; changes nothing, only you need it.
 
 **For modders** (the modding tools: Mod Manager → Build a mod → Get the modding tools; they bring
 their own Python)
-- Items (change and add), treasure chests, any game text, item icons (redraw and add).
+- Items (change and add), treasure chests, shop recipes, what spawns on a map, any game text, item icons (redraw and add).
 - Every sprite: class bodies, weapons, portraits, menus, the HUD; palettes (color schemes).
 - **Extra classes**: up to 127 in all, on extra pages of character select, each with its own
   name, body, palette, pictures and saved characters, using one of the six classes' moves.
@@ -63,7 +67,7 @@ signed. If Windows says "Windows protected your PC", click **More info** → **R
 
 **Switching mods on and off:** the Manager's **Mods** page. A fresh kit starts with only
 **Co-op Diagnostics** switched on, so you can play online with players who have no mods. Mods that
-change the game for everyone in an online room (Rebalance, Empress Piety Down) must match between
+change the game for everyone in an online room (Rebalance, Empress Piety Down, Stat Cap) must match between
 players, and with one of them on you only see rooms of players who have it too; the game tells you
 what differs when you try to join a room.
 
@@ -123,7 +127,7 @@ end of `dmfd_content.log`; you don't need to report that one.
   restored over a class slot) is fixed in 0.9, but it was not reproduced, so report it if you see it.
 - Extra classes use one of the six classes' moves. New moves need a code mod; brand-new
   animations can't be added yet (frames, timing and hit boxes can).
-- No new stages or quests yet.
+- No new maps or quests yet (what spawns on the game's maps can be changed).
 - The Mod Manager's icon is a placeholder.
 
 ## How it was made

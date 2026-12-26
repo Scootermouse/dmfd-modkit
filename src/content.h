@@ -2,7 +2,7 @@
 #include <windows.h>
 #include <cstdint>
 
-#define CONTENT_VERSION "0.14"
+#define CONTENT_VERSION "0.15"
 
 void Log(const char* fmt, ...);
 // Hooks are installed one at a time across the loader and every mod (a named mutex per game
@@ -71,3 +71,6 @@ bool NetInRoom();              // in an online room (Steam lobby) right now  // 
 // ---- built-in tables (items.cpp) ----
 void ItemsApply();    // apply <game>\DataMod\items.txt to the item table in memory
 void DropsApply();    // apply <game>\DataMod\drops.txt to the chest drop tables (in place)
+bool ItemExists(const char* label);  // in the item table, new items included (after ItemsApply)
+void ItemExchangeApply();  // apply <game>\DataMod\itemexchange.txt to the black market's Item exchange (recipes.cpp)
+void RecipesApply();  // apply <game>\DataMod\recipes.txt to the exchange table (recipes.cpp; after ItemsApply)

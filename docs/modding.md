@@ -87,6 +87,62 @@ Puts items into treasure chests, or changes how likely they are.
 
 When a chest opens, the game picks the table for your level, rolls whether its rare table applies, then picks one item by weight from those your class can equip. **List all items.bat** writes `mod\all_drops.csv`: every table, its chest, level bracket, rare chance, free slots, and current items. Each table has 16 slots. A `*` pattern skips tables that are full; a single full table is an error.
 
+### recipes.csv (black market and special upgrades)
+
+Changes what the black market's exchanges and the workshop's special upgrades ask for and give. It can also add new ones and take some out. **List all items.bat** writes `mod\all_recipes.csv` with all 465 recipes and the same columns, so you can copy a row into `recipes.csv` and edit it there.
+
+| Column | Meaning |
+|---|---|
+| `recipe` | The recipe's name from `all_recipes.csv`, e.g. `EXCHANGE_168` (Triangle Sword +1). For a new recipe, make one up, e.g. `MOD_TRADE_1`. |
+| `menu` | `market` (black market) or `upgrade` (special upgrades). `none` takes one of the game's recipes out. |
+| `result` | The item you get, from the game or your `items.csv`. One exchange gives one. |
+| `item1` `count1` … `item8` `count8` | The ingredients: an item label and how many (1-999). A count of `0` takes that ingredient out. The game's own recipes use up to five; its window has room for eight. |
+| `show` | Special upgrades only: when the recipe is listed. `always`; `owned` = when the player has at least one of every ingredient; or a number for each ingredient in order, e.g. `1 0` = when they have one of the first. A recipe is also listed whenever the character can equip the result, whatever this says. Black market exchanges are always listed. |
+| `result_name` `ingredients` `notes` | For you to read; ignored. |
+
+Empty cells keep the game's value, so a row with only `recipe` and `count1` changes just that count. A new recipe needs `menu`, `result` and `item1`; its `show` is `always` if left empty. New recipes come at the end of their list. Recipes have no gold price. `examples\RecipeExample` has one row of each kind.
+
+To change many of the game's recipes at once, put a `*` in `recipe`. It is matched against recipe names and results: `*` is every recipe, `SWORD*` is every recipe whose result has a label starting with `SWORD`. Such a row can do one of two things: set `show` to `always` or `owned` for the special upgrades it matches, or take out everything it matches with `menu` `none`. A row for a single recipe wins over rows with a `*`.
+
+The game's special upgrades all give gear for level 70 or higher, so most characters see none of them until they own the ingredients. One row with `*` and `show` `always` lists them all for everyone.
+
+When two mods change the same recipe, the one later in the load order is used whole. Ordinary weapon and gear upgrades are in other tables, which this sheet can't change.
+
+**Online:** see [Playing online with your mod](#playing-online-with-your-mod).
+
+### item_exchange.csv (the black market's Item exchange)
+
+Changes what the black market's **Item exchange** gives for materials. There the player picks an item to get, then hands over any mix of the items it can be had for. **List all items.bat** writes `mod\all_item_exchange.csv` with the game's 52 exchanges and the same columns.
+
+| Column | Meaning |
+|---|---|
+| `get` | The item the player gets, from the game or your `items.csv`. |
+| `give` | The item the player gives. |
+| `number` | How many of `get` the player gets for **one** of `give`, 1-999. `0` takes one of the game's exchanges out. |
+| `get_name` `give_name` `notes` | For you to read; ignored. |
+
+A pair that isn't in the game yet is added; a new `get` item gets its own entry in the menu. `get` and `give` can have a `*` to change several of the game's exchanges at once, e.g. `EMMAT002A_` and `*` for everything that gives Litus Copper Pieces; a row for a single pair wins.
+
+The menu only shows the materials the player owns. It can't ask for several items for one, such as 5 Herbs for a Potion: use `recipes.csv` with `menu` `market` for that. The game puts the menu's entries in its own order. Like everywhere in the game, nobody can hold more than 999 of an item. When two mods change the same pair, the one later in the load order is used.
+
+### Stage spawns (mod\stages)
+
+Changes what spawns where on a map: enemies, chests and other objects. It can't make new maps.
+
+1. **Export stages.bat** writes one sheet per map layer to `mod\stages_original\`, plus `quests.csv`, which says which sheet each quest uses. For example, The Ogre Fort uses `st010_Layer0.csv`.
+2. Copy the sheet into `mod\stages\` (same file name) and edit it. Each row is one spawn; add, remove or change rows.
+3. **Build mod.bat** puts it into the game.
+
+| Column | Meaning |
+|---|---|
+| `name` | What it is, where known (ignored when building). |
+| `category`, `type` | What spawns. Category `1` = enemy, `6` = object; chests are `6`, `26`. An enemy type from another map works: the build adds it to the map's list of types. |
+| `x`, `y` | Position in pixels. `x` = 0 is the map's left edge; quests usually start somewhere in the middle (The Ogre Fort at about x = 11344). Copying `y` from a nearby row keeps things on the ground. |
+| `param` | For chests, the chest number, which decides what's inside (its `DROP_<area>_<layer>_<number>_…` tables in `all_drops.csv`). |
+| `p`, `a`, `b`, `c` | Other settings, not understood yet. Copy them from a similar row. |
+
+Rows can be in any order. `LayerCommon` sheets spawn on every quest of that map, while `Layer0`…`Layer7` sheets spawn only on the quest that uses them. Enemy levels come from the quest, not from the sheet. Everyone in an online room needs the same mod; modded rooms make sure of it. If two mods change the same map, only one mod's file is used, even when they change different layers.
+
 ### Sprites (character art)
 
 1. **Export sprites.bat** writes every animation frame of the six class bodies to `mod\sprites_original\<file>\`:
@@ -369,6 +425,13 @@ Any other game text: one row per line of text, with columns `file`, `label`, `va
 - Write `\n` for a line break.
 
 `toolspy.bat tools	b2.py dump sys_quest.tb2 out.json` shows a table's labels.
+
+### Playing online with your mod
+
+- A mod with nothing but `recipes.csv`, `item_exchange.csv`, `drops.csv`, `text.csv`, `icons` and `palettes` works in **any** online room, modded or not: other players don't need it, and the Mod Manager marks it ANY ROOM (0.15 or newer).
+- As soon as the mod also has something else (items, sprites, layout, stages, a class), everyone in the room needs the same version, and you only meet players who have it.
+- Chests give each player an item from their own game's list, so a mod's `drops.csv` only changes your own loot.
+- The game sends your character's and weapons' colors to the other players, so they see your recolored character even without the mod.
 
 ### Balance to go with your mod (rebalance.ini)
 

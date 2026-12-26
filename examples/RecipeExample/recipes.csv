@@ -1,0 +1,7 @@
+﻿recipe,menu,result,result_name,item1,count1,item2,count2,item3,count3,item4,count4,item5,count5,item6,count6,item7,count7,item8,count8,show,ingredients,notes
+EXCHANGE_00,,,,USE0000_,1,,,,,,,,,,,,,,,,,changed exchange: Potion for 1 Herb (was 2 Litus Copper Pieces)
+EXCHANGE_01,none,,,,,,,,,,,,,,,,,,,,,removed: the other way to get a Potion
+EXCHANGE_168,,,,USE0000_,2,,0,,,,,,,,,,,,,always,,changed special upgrade: Triangle Sword +1 for 2 Herbs (was Orichalcum Ore + Triangle Sword)
+EXAMPLE_MANY,market,USE0040_,,USE0000_,1,USE0001_,2,USE0002_,3,USE0003_,4,USE0004_,5,USE0005_,6,USE0006_,7,USE0007_,8,,,new exchange with the most ingredients a recipe can have
+EXAMPLE_UPGRADE,upgrade,DAGGER005B_,,USE0000_,3,,,,,,,,,,,,,,,owned,,new special upgrade: Triangle Sword +2 for 3 Herbs
+*,,,,,,,,,,,,,,,,,,,,always,,every other special upgrade of the game is always listed

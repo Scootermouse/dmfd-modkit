@@ -28,11 +28,12 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CODE_MODS = ["Rebalance", "QuickSpells", "SkipQuit", "HolyUp", "CoopDiag", "DamageMeter"]
+CODE_MODS = ["Rebalance", "QuickSpells", "SkipQuit", "HolyUp", "CoopDiag", "DamageMeter", "ScreenShake",
+             "StatCap", "StarterWeapon"]
 # code mods for modders: their own zips on the mod list, not in the player kit
 EXTRA_MODS = ["EffectTweaks"]
 # The only mods switched on in a fresh player kit. The others ship with enabled=0 in the kit's
-# mod.ini: Rebalance and Empress Piety Down are online=same, so with them on a player only meets
+# mod.ini: Rebalance, Empress Piety Down and Stat Cap are online=same, so with them on a player only meets
 # modded rooms. (Single-mod zips keep enabled=1: whoever installs one on its own wants it on. The
 # Manager keeps a player's on/off choice when it installs over an older version.)
 KIT_ON = {"CoopDiag"}
@@ -144,6 +145,9 @@ LISTING = {
     "EffectTweaks": {"tags": ["modding tools"]},
     "CoopDiag": {"tags": ["online", "diagnostics"]},
     "DamageMeter": {"tags": ["quality of life", "online"]},
+    "ScreenShake": {"tags": ["quality of life"]},
+    "StatCap": {"tags": ["gameplay"]},
+    "StarterWeapon": {"tags": ["gameplay", "classes"]},
 }
 
 
@@ -155,6 +159,13 @@ def fnv_hex(path):
     return "%08x" % h
 
 
+def any_room(folder, mine, get, data, code, anyroom):
+    """Whether other players don't need this mod (the loader's rule: OurMods in src/net.cpp)."""
+    if code and get("online", "same").lower() != "any":
+        return False
+    return not data or anyroom.online(mine["mods/%s/data/package.json" % folder]) == "any"
+
+
 def mod_list(entries):
     """dist/mods.json: the approved mod list the Mod Manager's Browse page reads (format: see
     manager/src/Browse.cs). Versions already in it are kept (older ones stay installable)."""
@@ -163,6 +174,8 @@ def mod_list(entries):
     import json
     import shutil
     path = os.path.join(ROOT, "dist", "mods.json")
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import anyroom
     old, prev_list = {}, {}
     if os.path.exists(path):
         prev_list = json.load(open(path, encoding="utf-8"))
@@ -183,7 +196,7 @@ def mod_list(entries):
         entry = {"id": folder, "name": get("name", folder), "author": get("author"), "summary": get("description"),
                  "description": prev.get("description", ""), "tags": info.get("tags", prev.get("tags", [])),
                  "type": "code+data" if code and data else "code" if code else "data",
-                 "online": "same" if data else (get("online", "same").lower() or "same"),
+                 "online": "any" if any_room(folder, mine, get, data, code, anyroom) else "same",
                  "license": get("license"), "homepage": prev.get("homepage", ""), "images": prev.get("images", []),
                  "versions": versions}
         if info.get("image"):
@@ -220,7 +233,7 @@ def tools_zip():
     for n in os.listdir(os.path.join(ROOT, "tools")):
         if (n.endswith(".py") and n not in DEV_TOOLS) or n in ("py.bat", "anim_names.txt", "names.txt"):
             files["tools/" + n] = os.path.join(ROOT, "tools", n)
-    for rel in (os.path.join("tools", "python"), "docs"):
+    for rel in (os.path.join("tools", "python"), "docs", "examples"):
         for dirpath, dirs, names in os.walk(os.path.join(ROOT, rel)):
             dirs[:] = [d for d in dirs if d not in ("__pycache__", "images")]  # docs/images: README screenshots
             for n in names:

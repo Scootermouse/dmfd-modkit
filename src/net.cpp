@@ -2,7 +2,8 @@
 //
 // - Rooms: the game tags its rooms (Steam lobbies) with a numeric "GameMode" and
 //   searches for rooms with an equal value. A player with mods that matter online (any
-//   data mod, or a code mod whose mod.ini says online=same) shifts that number by one
+//   data mod but those that only change your own game, see anyroom.h, or a code mod whose mod.ini
+//   says online=same) shifts that number by one
 //   fixed amount, when hosting and when searching, and back when the game reads it. So
 //   modded players see every modded room and no vanilla ones, and vanilla players
 //   never see modded rooms. Players with only local mods (Quick Spells...) stay vanilla.
@@ -18,6 +19,7 @@
 //   slot redirect (a slot's class drawn as the extra class in it) leaves those
 //   players' look alone.
 #include "content.h"
+#include "anyroom.h"
 #include "MinHook.h"
 #include <cstdio>
 #include <cstdlib>
@@ -300,7 +302,8 @@ static void __fastcall h_memberSet(void* data, void* edx, int index, const uint8
 
 // ---- the mods that must match online ----
 // One line per mod: "<folder>\t<version>\t<fingerprint>\t<name>". Data mods: those combined
-// into DataMod (combined.txt), fingerprint = hash of their package.json. Code mods: running
+// into DataMod (combined.txt), fingerprint = hash of their package.json, unless they only hold
+// content that works in any room (anyroom.h). Code mods: running
 // ones, unless their mod.ini says online=any (they only change your own game, like Quick
 // Spells), fingerprint "-" (the version decides).
 struct RoomMod { std::string folder, version, fp, name; };
@@ -316,6 +319,22 @@ static std::string Fnv(const std::string& path)
     char b[16];
     sprintf_s(b, "%08x", h);
     return b;
+}
+
+// A data mod that only changes the player's own game. effects.txt (for Effect Tweaks) sits next to
+// the package and counts as something that must match.
+static bool AnyRoomData(const std::string& dir)
+{
+    if (GetFileAttributesA((dir + "\\effects.txt").c_str()) != INVALID_FILE_ATTRIBUTES) return false;
+    FILE* f;
+    if (fopen_s(&f, (dir + "\\data\\package.json").c_str(), "rb")) return false;
+    std::string text;
+    char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, n);
+    bool whole = !ferror(f);
+    fclose(f);
+    return whole && anyroom::OnlyOwnGame(text);
 }
 
 static std::string IniStr(const std::string& ini, const char* key, const char* def = "")
@@ -346,6 +365,10 @@ static std::string OurMods()
             std::string folder = line;
             folder = folder.substr(0, folder.find(' '));
             std::string dir = mods + "\\" + folder, ini = dir + "\\mod.ini";
+            if (AnyRoomData(dir)) {
+                Log("net: %s only changes your own game: works in any room", folder.c_str());
+                continue;
+            }
             out += Clean(folder) + "\t" + Clean(IniStr(ini, "version", "?")) + "\t" + Fnv(dir + "\\data\\package.json") +
                    "\t" + Clean(IniStr(ini, "name", folder.c_str())) + "\n";
         }

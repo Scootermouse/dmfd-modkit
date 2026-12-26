@@ -430,15 +430,142 @@ namespace DmfdManager
             return list;
         }
 
-        // Everyone in a room needs it: data mods always; code mods unless mod.ini says online=any.
+        // Everyone in a room needs it: data mods, unless they only hold content that
+        // works in any room (recipes, drops, texts, icons, recolors); code mods
+        // unless mod.ini says online=any. The loader decides the same way (OurMods in src/net.cpp).
         public static bool MattersOnline(ModInfo m)
         {
-            return m.HasData || (m.Dll != "" && !AnyRoom(m));
+            return (m.HasData || m.Dll != "") && !AnyRoom(m);
         }
 
-        public static bool AnyRoom(ModInfo m)  // a code mod that only changes your own game
+        public static bool AnyRoom(ModInfo m)  // only changes your own game
         {
-            return m.Dll != "" && !m.HasData && Ini.Get(m.Ini, "mod", "online").Trim().Equals("any", StringComparison.OrdinalIgnoreCase);
+            if (!m.HasData && m.Dll == "") return false;
+            return (!m.HasData || AnyRoomData(m)) &&
+                   (m.Dll == "" || Ini.Get(m.Ini, "mod", "online").Trim().Equals("any", StringComparison.OrdinalIgnoreCase));
+        }
+
+        static readonly Dictionary<string, KeyValuePair<string, bool>> packages = new Dictionary<string, KeyValuePair<string, bool>>();
+        static bool AnyRoomData(ModInfo m)
+        {
+            try
+            {
+                if (File.Exists(Path.Combine(m.Dir, "effects.txt"))) return false;  // for Effect Tweaks: must match
+                var pkg = new FileInfo(Path.Combine(m.Dir, "data", "package.json"));
+                string sig = pkg.Length + " " + pkg.LastWriteTimeUtc.Ticks;
+                KeyValuePair<string, bool> known;
+                if (packages.TryGetValue(pkg.FullName, out known) && known.Key == sig) return known.Value;
+                bool any = AnyRoomPackage(File.ReadAllText(pkg.FullName, Encoding.UTF8));
+                packages[pkg.FullName] = new KeyValuePair<string, bool>(sig, any);
+                return any;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+        }
+
+        // Does a data package hold only content that works in any room? The same code as the loader's
+        // src/anyroom.h (the reasons are there); both are checked against tools/anyroom_cases.txt.
+        public static bool AnyRoomPackage(string s)
+        {
+            int i = 0;
+            if (!Eat(s, ref i, '{')) return false;
+            if (Eat(s, ref i, '}')) return Peek(s, ref i) == '\0';
+            var assets = new HashSet<string>();
+            var palettes = new HashSet<string>();
+            do
+            {
+                string key, text;
+                bool empty;
+                if (!Str(s, ref i, out key) || !Eat(s, ref i, ':')) return false;
+                if (key == "assets" || key == "palettes")
+                {
+                    if (!Strs(s, ref i, key == "assets" ? assets : palettes)) return false;
+                    continue;
+                }
+                if (!Value(s, ref i, out empty, out text)) return false;
+                if (key == "format") { if (text != "1") return false; }  // made for a newer kit
+                else if (key != "recipes" && key != "item_exchange" && key != "drops" && key != "text" && key != "icons" &&
+                         key != "new_assets" && !empty) return false;  // new_assets repeats names from assets
+            } while (Eat(s, ref i, ','));
+            return assets.IsSubsetOf(palettes) && Eat(s, ref i, '}') && Peek(s, ref i) == '\0';
+        }
+        static bool Strs(string s, ref int i, HashSet<string> list)  // a list of nothing but strings
+        {
+            if (!Eat(s, ref i, '[')) return false;
+            if (Eat(s, ref i, ']')) return true;
+            do
+            {
+                string v;
+                if (!Str(s, ref i, out v)) return false;
+                list.Add(v);
+            } while (Eat(s, ref i, ','));
+            return Eat(s, ref i, ']');
+        }
+        static char Peek(string s, ref int i)
+        {
+            while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) i++;
+            return i < s.Length ? s[i] : '\0';
+        }
+        static bool Eat(string s, ref int i, char c)
+        {
+            if (Peek(s, ref i) != c) return false;
+            i++;
+            return true;
+        }
+        static bool Str(string s, ref int i, out string text)
+        {
+            text = "";
+            if (!Eat(s, ref i, '"')) return false;
+            int from = i;
+            for (; i < s.Length; i++)
+            {
+                if (s[i] == '"') { text = s.Substring(from, i - from); i++; return true; }
+                if (s[i] == '\\') i++;
+            }
+            return false;
+        }
+        static bool Value(string s, ref int i, out bool empty, out string text)
+        {
+            empty = false;
+            text = "";
+            string skip;
+            char c = Peek(s, ref i);
+            if (c == '"') return Str(s, ref i, out skip);
+            if (c == '[' || c == '{')
+            {
+                i++;
+                char next = Peek(s, ref i);
+                empty = next == ']' || next == '}';
+                for (int depth = 1; i < s.Length;)
+                {
+                    if (s[i] == '"') { if (!Str(s, ref i, out skip)) return false; continue; }
+                    char d = s[i++];
+                    if (d == '[' || d == '{') depth++;
+                    else if ((d == ']' || d == '}') && --depth == 0) return true;
+                }
+                return false;
+            }
+            int start = i;
+            while (i < s.Length && (s[i] < 128 && char.IsLetterOrDigit(s[i]) || s[i] == '-' || s[i] == '+' || s[i] == '.')) i++;
+            text = s.Substring(start, i - start);
+            return text != "";
+        }
+
+        // --test-anyroom <cases file> <result file>, like Privacy.Test
+        public static int Test(string casesFile, string resultFile)
+        {
+            int fails = 0, n = 0;
+            var res = new StringBuilder();
+            foreach (string raw in File.ReadAllLines(casesFile, Encoding.UTF8))
+            {
+                int at = raw.LastIndexOf(" => ", StringComparison.Ordinal);
+                if (raw.Length == 0 || raw[0] == '#' || at < 0) continue;
+                string want = raw.Substring(at + 4), got = AnyRoomPackage(raw.Substring(0, at)) ? "any" : "match";
+                n++;
+                if (got != want) { fails++; res.Append("FAIL (want " + want + "): " + raw + "\r\n"); }
+            }
+            res.Append("any room: " + n + " case(s), " + fails + " failure(s)\r\n");
+            File.WriteAllText(resultFile, res.ToString(), new UTF8Encoding(false));
+            return n == 0 ? 1 : fails;
         }
 
         // mods\loader.ini [online] modded_rooms=1: look for modded rooms even with only any-room mods.

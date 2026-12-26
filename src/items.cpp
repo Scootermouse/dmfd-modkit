@@ -72,6 +72,8 @@ static uint8_t* FindItem(const char* label)
     return nullptr;
 }
 
+bool ItemExists(const char* label) { return FindItem(label) != nullptr; }
+
 static bool SetField(uint8_t* rec, uint32_t ofs, int size, long long v)  // low bits are stored
 {
     if (ofs + size > ITEM_RECSIZE) return false;

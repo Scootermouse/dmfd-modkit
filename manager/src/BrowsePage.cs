@@ -192,7 +192,7 @@ namespace DmfdManager
             if ((m.online ?? "") == "any")
             {
                 var any = Ui.Tag("ANY ROOM", Theme.Green);
-                any.ToolTip = "Only changes your own game: you can play online in any room with it, modded or not.";
+                any.ToolTip = "Other players don't need it: you can play online in any room with it, modded or not.";
                 tagRow.Children.Add(any);
             }
             if (m.HasCode)

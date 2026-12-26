@@ -26,6 +26,9 @@ import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import anyroom  # noqa: E402
+
 ROOT = os.path.dirname(HERE)
 COMMUNITY = os.path.join(ROOT, "community")
 LISTING = os.path.join(COMMUNITY, "community.json")
@@ -38,13 +41,14 @@ COMMUNITY_URL = "https://github.com/Scootermouse/dmfd-modkit/releases/download/%
 # What a mod's source may hold: spreadsheets, text, pictures. No programs or scripts of any kind.
 ALLOWED_EXT = {".csv", ".txt", ".ini", ".png", ".md"}
 # Made by List all items / Export sprites from the modder's own game: game data, never shared.
-FORBIDDEN_FILES = {"all_items.csv", "all_effects.csv", "all_drops.csv"}
-FORBIDDEN_DIRS = {"sprites_original", "icons_original", "palettes_original"}
+FORBIDDEN_FILES = {"all_items.csv", "all_effects.csv", "all_drops.csv", "all_recipes.csv", "all_item_exchange.csv"}
+FORBIDDEN_DIRS = {"sprites_original", "icons_original", "palettes_original", "stages_original"}
 MAX_FILE = 8 * 1024 * 1024
 MAX_TOTAL = 60 * 1024 * 1024
 FOLDER_RE = re.compile(r"^[A-Za-z0-9_-]{2,40}$")
 # Folder names the kit itself uses (its mods, and test or private names).
-RESERVED = {"Rebalance", "QuickSpells", "SkipQuit", "HolyUp", "CoopDiag", "EffectTweaks", "TestClasses",
+RESERVED = {"Rebalance", "QuickSpells", "SkipQuit", "HolyUp", "CoopDiag", "EffectTweaks", "DamageMeter",
+            "ScreenShake", "StatCap", "StarterWeapon", "RecipeExample", "TestClasses",
             "DataMod", "ModManager"}
 NEEDED = ("name", "version", "author", "description", "folder")
 FIXED_DATE = (2000, 1, 1, 0, 0, 0)  # zips are made byte-for-byte the same from the same files
@@ -206,7 +210,7 @@ def build(src):
     entry = {"id": folder, "name": info["name"], "author": info["author"], "summary": info["description"],
              "description": prev.get("description", ""),
              "tags": ["community"] + [t for t in (tags or prev.get("tags", [])) if t != "community"],
-             "type": "data", "online": "same", "license": info.get("license", ""),
+             "type": "data", "online": anyroom.online(os.path.join(pkg, "data", "package.json")), "license": info.get("license", ""),
              "homepage": info.get("homepage", prev.get("homepage", "")), "images": prev.get("images", []),
              "versions": [ver] + old}
     mods[:] = [m for m in mods if m.get("id") != folder] + [entry]

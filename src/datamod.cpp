@@ -49,6 +49,8 @@ static void ApplyTablesOnce()
     if (InterlockedCompareExchange(&g_tablesDone, 1, 0) == 0) {
         ItemsApply();
         DropsApply();
+        RecipesApply();
+        ItemExchangeApply();
     }
 }
 

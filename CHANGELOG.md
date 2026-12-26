@@ -1,11 +1,28 @@
 # Changelog
 
-## Unreleased
+## 0.15 (not released yet): new mods, recipes and stage spawns, more mods work in any room
 
+Online, with Rebalance switched on, everyone in a room needs Rebalance 0.21 (0.14 has 0.20; the
+game says what differs when joining). Without it, 0.14 and 0.15 players can play together.
+
+- **New mod: Screen Shake 0.1.** A slider that turns the screen shake down or off. Only you need it.
+- **New mod: Stat Cap 0.1.** Your stats (STR, AGI, INT, VIT, LUC, PIE) can go up to 999 instead of
+  300, counting equipment and buffs. Enemies keep the game's limit. Everyone in a room needs it.
+- **New mod: Starter Weapon 0.1.** Choose which of their two weapon types a new Empress, Warrior,
+  Witch or Bandit starts with. Only you need it.
+- **Damage Meter 0.8:** counts poison, for whoever set it; one record per boss (hits after the
+  killing blow no longer start a new one).
 - **Rebalance 0.21: damage dealt by type.** The Classes tab has three more multipliers per class,
   Physical, Magic and Holy, on top of Damage dealt. Existing settings and presets work as before.
   In presets: `<class>_dealt_physical`, `<class>_dealt_magic`, `<class>_dealt_holy`. Online, with
   Rebalance switched on, everyone in a room needs Rebalance 0.21.
+- **More mods work in any online room.** A data mod with only shop recipes, chest drops, texts, icons
+  or recolors no longer has to match: other players don't need it. The Mod Manager marks it ANY ROOM.
+- **Build mod: shop recipes** (`recipes.csv`): change, add and remove the black market's exchanges
+  and the workshop's special upgrades; and the black market's **Item exchange**
+  (`item_exchange.csv`). Example: `examples/RecipeExample`. Mods using them need the 0.15 loader.
+- **Build mod: stage spawns** (`mod\stages`): enemies, chests and objects on each map, as sheets.
+  **Export stages.bat** writes the game's own.
 
 ## 0.14 (2026-12-09): Damage Meter, Rebalance preset files, community mods
 

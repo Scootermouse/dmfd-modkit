@@ -1,0 +1,37 @@
+# Data packages => any (works in any online room) or match (everyone needs it).
+# Checked by tools/test_anyroom.cpp (the loader's src/anyroom.h) and the Mod Manager (--test-anyroom).
+{"format": 1, "recipes": ["EXCHANGE_00 need=USE0000_:1"]} => any
+{"format": 1, "item_exchange": ["A B 2"], "recipes": []} => any
+{"format": 1, "classes": [], "text": [], "items": [], "drops": [], "recipes": ["x"], "item_exchange": ["y"], "icons": [], "layout": [], "assets": [], "new_assets": [], "palettes": []} => any
+{"recipes": ["a \" } ] , \"items\": [1]"], "items": [ ]} => any
+{"recipes": [["x", {"items": [1]}]]} => any
+{"format": 1} => any
+{} => any
+{"format": 1, "recipes": ["x"], "items": ["MOD_SWORD_ atk=5"]} => match
+{"items": ["x"], "recipes": ["x"]} => match
+{"format": 1, "drops": ["DROP_1_0_0_N9 USE003E_ 0"]} => any
+{"format": 1, "text": [{"file": "a", "text": {"en": "x"}}], "icons": [{"n": 3, "png": "icons/03.png"}]} => any
+{"format": 1, "assets": ["Win/pl0_pal.osb"], "new_assets": [], "palettes": ["Win/pl0_pal.osb"]} => any
+{"format": 1, "palettes": ["Win/a_pal.osb", "Win/b_pal.osb"], "assets": ["Win/b_pal.osb"], "new_assets": ["Win/b_pal.osb"]} => any
+{"format": 1, "assets": ["Win/pl0_pal.osb", "Win/pl0.osb"], "palettes": ["Win/pl0_pal.osb"]} => match
+{"format": 1, "assets": ["Win/pl0_pal.osb", "st010.stb"], "palettes": ["Win/pl0_pal.osb"], "drops": ["x"]} => match
+{"format": 1, "assets": {"a": "Win/a.osb"}, "palettes": []} => match
+{"format": 1, "assets": [["Win/a.osb"]], "palettes": ["Win/a.osb"]} => match
+{"format": 1, "assets": "Win/a.osb"} => match
+{"format": 1, "layout": [{"file": "a"}]} => match
+{"format": 1, "drops": ["x"], "text": [{"file": "a"}], "items": ["MOD_A_ copy=x"]} => match
+{"format": 1, "assets": ["Win/a.osb"]} => match
+{"format": 1, "classes": [{}]} => match
+{"format": 1, "recipes": ["x"], "something_new": ["y"]} => match
+{"format": 1, "recipes": ["x"], "something_new": {"a": 1}} => match
+{"format": 1, "recipes": ["x"], "something_new": true} => match
+{"format": 1, "recipes": ["x"], "something_new": "y"} => match
+{"format": 1, "Recipes": ["x"]} => match
+{"format": 2, "recipes": ["x"]} => match
+{"format": "1", "recipes": ["x"]} => match
+{"format": 1, "recipes": ["x"] => match
+{"format": 1, "recipes": ["x} => match
+{"format": 1, "recipes": ["x"]} {"items": ["x"]} => match
+{"format": 1, "recipes": ["x"],} => match
+["recipes"] => match
+not json => match
