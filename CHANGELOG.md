@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15 (not released yet): new mods, recipes and stage spawns, more mods work in any room
+## 0.15 (2026-12-26): new mods, recipes and stage spawns, more mods work in any room
 
 Online, with Rebalance switched on, everyone in a room needs Rebalance 0.21 (0.14 has 0.20; the
 game says what differs when joining). Without it, 0.14 and 0.15 players can play together.
